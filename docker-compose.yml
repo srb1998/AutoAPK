@@ -1,0 +1,33 @@
+services:
+  # Lightweight static analysis & MCP server container
+  toolkit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: android-workbench-toolkit:latest
+    container_name: android-workbench-toolkit
+    volumes:
+      - ./workspace:/work
+      - ./router:/app/router:ro
+      - ./mcp:/app/mcp:ro
+    working_dir: /work
+    stdin_open: true
+    tty: true
+
+  # Headless Android SDK + Gradle compiler (builds .apk without Android Studio)
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile.builder
+    image: android-workbench-builder:latest
+    container_name: android-workbench-builder
+    volumes:
+      - ./workspace:/work
+      - ./scripts:/app/scripts:ro
+      - gradle-cache:/root/.gradle
+    working_dir: /work
+    stdin_open: true
+    tty: true
+
+volumes:
+  gradle-cache:

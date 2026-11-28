@@ -1,0 +1,28 @@
+# Never commit APKs, analysis dumps, secrets, or build artifacts
+workspace/input/*
+!workspace/input/.gitkeep
+workspace/analysis/*
+!workspace/analysis/.gitkeep
+workspace/output/*
+!workspace/output/.gitkeep
+workspace/apps/*/build/
+workspace/apps/*/.gradle/
+workspace/apps/*/android/build/
+workspace/apps/*/android/.gradle/
+workspace/apps/*
+!workspace/apps/.gitkeep
+*.apk
+*.apks
+*.xapk
+*.apkm
+*.dex
+*.so
+
+# Python & environment
+__pycache__/
+*.py[cod]
+.venv/
+.env
+**/.env
+.DS_Store
+Thumbs.db

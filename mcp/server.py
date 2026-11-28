@@ -1,0 +1,626 @@
+#!/usr/bin/env python3
+"""
+MCP (Model Context Protocol) server for android-workbench.
+Exposes isolated static APK inspection, offline Android scaffolding,
+and full-stack (Kotlin/Compose + FastAPI + PostgreSQL 18) app scaffolding.
+"""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+try:
+    from mcp.server.mcpserver import MCPServer as FastMCP  # type: ignore
+except ImportError:
+    from mcp.server.fastmcp import FastMCP  # type: ignore
+
+sys.path.insert(0, "/app/router")
+import inspect_apk as apk_router  # noqa: E402
+
+WORK_DIR = Path("/work")
+INPUT_DIR = WORK_DIR / "input"
+ANALYSIS_DIR = WORK_DIR / "analysis"
+APPS_DIR = WORK_DIR / "apps"
+SUPPORTED_EXTS = {".apk", ".apks", ".xapk", ".apkm"}
+
+mcp = FastMCP("android-workbench")
+
+
+def _safe_resolve(base: Path, relative: str) -> Path:
+    resolved = (base / relative).resolve()
+    base_resolved = base.resolve()
+    if resolved != base_resolved and base_resolved not in resolved.parents:
+        raise ValueError("Path traversal detected.")
+    return resolved
+
+
+def _validate_names(app_name: str, package_name: str) -> str | None:
+    if not re.match(r"^[A-Za-z0-9_-]+$", app_name):
+        return "Error: app_name must only contain letters, numbers, hyphens, or underscores."
+    if not re.match(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$", package_name):
+        return "Error: package_name must be a valid Java/Kotlin package (e.g. com.example.myapp)."
+    return None
+
+
+def _write_android_project(
+    android_dir: Path,
+    app_name: str,
+    package_name: str,
+    api_base_url: str | None = None,
+) -> None:
+    pkg_path = Path(*package_name.split("."))
+    src_dir = android_dir / "app" / "src" / "main" / "java" / pkg_path
+    res_dir = android_dir / "app" / "src" / "main" / "res" / "values"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    res_dir.mkdir(parents=True, exist_ok=True)
+
+    (android_dir / "gradle.properties").write_text(
+        """org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+""",
+        encoding="utf-8",
+    )
+
+    (android_dir / "settings.gradle.kts").write_text(
+        f"""pluginManagement {{
+    repositories {{
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }}
+}}
+dependencyResolutionManagement {{
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {{
+        google()
+        mavenCentral()
+    }}
+}}
+rootProject.name = "{app_name}"
+include(":app")
+""",
+        encoding="utf-8",
+    )
+
+    (android_dir / "build.gradle.kts").write_text(
+        """plugins {
+    id("com.android.application") version "8.9.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.1.20" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.1.20" apply false
+}
+""",
+        encoding="utf-8",
+    )
+
+    build_config_line = (
+        f'        buildConfigField("String", "API_BASE_URL", "\"{api_base_url}\"")'
+        if api_base_url
+        else ""
+    )
+    extra_deps = (
+        """    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")"""
+        if api_base_url
+        else ""
+    )
+
+    (android_dir / "app" / "build.gradle.kts").write_text(
+        f"""plugins {{
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}}
+
+android {{
+    namespace = "{package_name}"
+    compileSdk = 36
+
+    defaultConfig {{
+        applicationId = "{package_name}"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+{build_config_line}
+    }}
+
+    buildFeatures {{
+        compose = true
+        buildConfig = true
+    }}
+
+    compileOptions {{
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }}
+
+    kotlinOptions {{
+        jvmTarget = "17"
+    }}
+}}
+
+dependencies {{
+    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+{extra_deps}
+}}
+""",
+        encoding="utf-8",
+    )
+
+    internet_perm = (
+        '    <uses-permission android:name="android.permission.INTERNET" />\n'
+        if api_base_url
+        else ""
+    )
+    cleartext_attr = (
+        '\n        android:usesCleartextTraffic="true"'
+        if api_base_url
+        else ""
+    )
+
+    (android_dir / "app" / "src" / "main" / "AndroidManifest.xml").write_text(
+        f"""<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+{internet_perm}    <application
+        android:label="{app_name}"
+        android:allowBackup="true"
+        android:supportsRtl="true"{cleartext_attr}>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""",
+        encoding="utf-8",
+    )
+
+    if api_base_url:
+        main_activity = f"""package {package_name}
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+class MainActivity : ComponentActivity() {{
+    override fun onCreate(savedInstanceState: Bundle?) {{
+        super.onCreate(savedInstanceState)
+        setContent {{
+            MaterialTheme {{
+                Surface(modifier = Modifier.fillMaxSize()) {{
+                    BackendHealthScreen()
+                }}
+            }}
+        }}
+    }}
+}}
+
+@Composable
+fun BackendHealthScreen() {{
+    val scope = rememberCoroutineScope()
+    val client = remember {{ OkHttpClient() }}
+    var statusText by remember {{ mutableStateOf("API URL: ${{BuildConfig.API_BASE_URL}}") }}
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {{
+        Text(text = "{app_name}", style = MaterialTheme.typography.headlineMedium)
+        Text(text = statusText, modifier = Modifier.padding(vertical = 16.dp))
+        Button(onClick = {{
+            scope.launch {{
+                statusText = "Checking backend..."
+                statusText = withContext(Dispatchers.IO) {{
+                    try {{
+                        val req = Request.Builder()
+                            .url("${{BuildConfig.API_BASE_URL}}/health")
+                            .build()
+                        client.newCall(req).execute().use {{ resp ->
+                            "HTTP ${{resp.code}}: ${{resp.body?.string() ?: ""}}"
+                        }}
+                    }} catch (e: Exception) {{
+                        "Error: ${{e.message}}"
+                    }}
+                }}
+            }}
+        }}) {{
+            Text("Ping FastAPI Backend")
+        }}
+    }}
+}}
+"""
+    else:
+        main_activity = f"""package {package_name}
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+
+class MainActivity : ComponentActivity() {{
+    override fun onCreate(savedInstanceState: Bundle?) {{
+        super.onCreate(savedInstanceState)
+        setContent {{
+            MaterialTheme {{
+                Surface(modifier = Modifier.fillMaxSize()) {{
+                    Box(contentAlignment = Alignment.Center) {{
+                        Text(text = "Hello from {app_name}")
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}
+"""
+
+    (src_dir / "MainActivity.kt").write_text(main_activity, encoding="utf-8")
+
+
+def _write_backend_project(backend_dir: Path, app_name: str) -> None:
+    app_pkg = backend_dir / "app"
+    app_pkg.mkdir(parents=True, exist_ok=True)
+    db_name = re.sub(r"[^a-z0-9_]", "_", app_name.lower())
+
+    (backend_dir / "requirements.txt").write_text(
+        """fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+sqlalchemy>=2.0.36
+psycopg[binary]>=3.2.0
+pydantic-settings>=2.6.0
+""",
+        encoding="utf-8",
+    )
+
+    (backend_dir / "Dockerfile").write_text(
+        """FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /srv
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app ./app
+
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+""",
+        encoding="utf-8",
+    )
+
+    (backend_dir / ".env.example").write_text(
+        f"""POSTGRES_USER=appuser
+POSTGRES_PASSWORD=change_me_in_production
+POSTGRES_DB={db_name}
+DATABASE_URL=postgresql+psycopg://appuser:change_me_in_production@db:5432/{db_name}
+JWT_SECRET=replace_with_a_long_random_secret
+""",
+        encoding="utf-8",
+    )
+
+    # Note: PostgreSQL 18 mounts data at /var/lib/postgresql (not /var/lib/postgresql/data)
+    (backend_dir / "docker-compose.yml").write_text(
+        f"""services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${{POSTGRES_USER:-appuser}}
+      POSTGRES_PASSWORD: ${{POSTGRES_PASSWORD:-change_me_in_production}}
+      POSTGRES_DB: ${{POSTGRES_DB:-{db_name}}}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${{POSTGRES_USER:-appuser}} -d ${{POSTGRES_DB:-{db_name}}}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${{DATABASE_URL:-postgresql+psycopg://appuser:change_me_in_production@db:5432/{db_name}}}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+""",
+        encoding="utf-8",
+    )
+
+    (app_pkg / "__init__.py").write_text("", encoding="utf-8")
+
+    (app_pkg / "db.py").write_text(
+        """import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql+psycopg://appuser:change_me_in_production@db:5432/appdb",
+)
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+""",
+        encoding="utf-8",
+    )
+
+    (app_pkg / "models.py").write_text(
+        """from sqlalchemy import String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+class Item(Base):
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    notes: Mapped[str] = mapped_column(String(500), default="")
+""",
+        encoding="utf-8",
+    )
+
+    (app_pkg / "main.py").write_text(
+        f"""from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from .db import Base, engine, get_db
+from .models import Item
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title="{app_name} API", lifespan=lifespan)
+
+
+class ItemCreate(BaseModel):
+    title: str
+    notes: str = ""
+
+
+class ItemOut(BaseModel):
+    id: int
+    title: str
+    notes: str
+
+    model_config = {{"from_attributes": True}}
+
+
+@app.get("/health")
+def health(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {{"status": "ok", "service": "{app_name}", "db": "connected"}}
+
+
+@app.get("/items", response_model=list[ItemOut])
+def list_items(db: Session = Depends(get_db)):
+    return db.query(Item).order_by(Item.id.desc()).all()
+
+
+@app.post("/items", response_model=ItemOut)
+def create_item(payload: ItemCreate, db: Session = Depends(get_db)):
+    item = Item(title=payload.title, notes=payload.notes)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+""",
+        encoding="utf-8",
+    )
+
+
+@mcp.tool()
+def list_workspace_apks() -> list[str]:
+    """List all APK and split-APK archives (.apk, .apks, .xapk, .apkm) in workspace/input/."""
+    INPUT_DIR.mkdir(parents=True, exist_ok=True)
+    return sorted(
+        p.name for p in INPUT_DIR.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS
+    )
+
+
+@mcp.tool()
+def inspect_apk(apk_filename: str, decompile: bool = True) -> str:
+    """
+    Auto-detect an APK's framework (Java/Kotlin, Flutter, React Native, Unity, Xamarin)
+    and run the appropriate static inspection tools into workspace/analysis/<app_name>/.
+    """
+    apk_path = _safe_resolve(INPUT_DIR, apk_filename)
+    if not apk_path.is_file():
+        return json.dumps({"error": f"File not found in workspace/input/: {apk_filename}"})
+
+    out_dir = ANALYSIS_DIR / apk_path.stem
+    report = apk_router.run_pipeline(apk_path, out_dir, decompile=decompile)
+    return json.dumps(report, indent=2)
+
+
+@mcp.tool()
+def read_analysis_file(app_name: str, relative_path: str, start_line: int = 1, max_lines: int = 200) -> str:
+    """
+    Read a specific file from workspace/analysis/<app_name>/ (e.g. SUMMARY.md or resources/AndroidManifest.xml).
+    """
+    app_dir = _safe_resolve(ANALYSIS_DIR, app_name)
+    target = _safe_resolve(app_dir, relative_path)
+    if not target.is_file():
+        return f"Error: File not found: {relative_path}"
+
+    lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+    start_idx = max(0, start_line - 1)
+    end_idx = min(len(lines), start_idx + max_lines)
+    snippet = "\n".join(f"{i + 1}: {line}" for i, line in enumerate(lines[start_idx:end_idx], start=start_idx))
+    return f"--- {relative_path} (lines {start_idx + 1}-{end_idx} of {len(lines)}) ---\n{snippet}"
+
+
+@mcp.tool()
+def search_decompiled_code(app_name: str, query: str, max_results: int = 30) -> str:
+    """
+    Search decompiled source and manifest files inside workspace/analysis/<app_name>/ using ripgrep.
+    """
+    app_dir = _safe_resolve(ANALYSIS_DIR, app_name)
+    if not app_dir.is_dir():
+        return f"Error: Analysis folder not found for '{app_name}'. Run inspect_apk first."
+
+    proc = subprocess.run(
+        ["rg", "-n", "--max-count", "5", "--fixed-strings", query, str(app_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    matches = proc.stdout.splitlines()[:max_results]
+    if not matches:
+        return f"No matches found for '{query}' in {app_name}."
+    return "\n".join(matches)
+
+
+@mcp.tool()
+def scaffold_android_app(app_name: str, package_name: str = "com.example.myapp") -> str:
+    """
+    Create a standalone offline Kotlin + Jetpack Compose Android project in workspace/apps/<app_name>/.
+    """
+    err = _validate_names(app_name, package_name)
+    if err:
+        return err
+
+    project_dir = _safe_resolve(APPS_DIR, app_name)
+    if project_dir.exists():
+        return f"Error: Project directory already exists: workspace/apps/{app_name}"
+
+    _write_android_project(project_dir, app_name, package_name, api_base_url=None)
+    return (
+        f"Scaffolded offline Kotlin/Compose app at workspace/apps/{app_name} "
+        f"(package: {package_name}). Build the APK by running:\n"
+        f"docker compose run --rm builder /app/scripts/build_apk.sh {app_name}"
+    )
+
+
+@mcp.tool()
+def scaffold_fullstack_app(
+    app_name: str,
+    package_name: str = "com.example.myapp",
+    api_base_url: str = "http://10.0.2.2:8000",
+) -> str:
+    """
+    Create a complete full-stack app in workspace/apps/<app_name>/ containing:
+    - android/: Kotlin + Jetpack Compose client wired to BuildConfig.API_BASE_URL (OkHttp + Coroutines)
+    - backend/: Self-hosted FastAPI + PostgreSQL 18 Docker stack ready for local testing & VPS deployment
+    - SPEC.md: Feature and API contract template
+    """
+    err = _validate_names(app_name, package_name)
+    if err:
+        return err
+
+    app_root = _safe_resolve(APPS_DIR, app_name)
+    if app_root.exists():
+        return f"Error: Project directory already exists: workspace/apps/{app_name}"
+
+    _write_android_project(app_root / "android", app_name, package_name, api_base_url=api_base_url)
+    _write_backend_project(app_root / "backend", app_name)
+
+    (app_root / "SPEC.md").write_text(
+        f"""# {app_name} — Full-Stack Specification
+
+## 1. Core Features & User Flows
+- [ ] Describe original screens, navigation, and user value.
+
+## 2. Database Schema (PostgreSQL 18)
+- `items(id, title, notes)` — extend `backend/app/models.py` with your domain tables.
+
+## 3. REST API Contract (FastAPI)
+- `GET /health` — verifies FastAPI + PostgreSQL connectivity
+- `GET /items` — list records
+- `POST /items` — create a record
+
+## 4. Run & Deploy
+- Start backend locally: `cd workspace/apps/{app_name}/backend && docker compose up --build`
+- Build Android APK: `docker compose run --rm builder /app/scripts/build_apk.sh {app_name}`
+- For testing on a real phone over Wi-Fi, update `API_BASE_URL` in `android/app/build.gradle.kts` to `http://<YOUR_LAPTOP_LAN_IP>:8000` (or your deployed HTTPS domain) and rebuild the APK.
+""",
+        encoding="utf-8",
+    )
+
+    return (
+        f"Scaffolded full-stack app at workspace/apps/{app_name}/ (android/ + backend/ + SPEC.md).\n"
+        f"1. Start FastAPI + Postgres 18: cd workspace/apps/{app_name}/backend && docker compose up --build\n"
+        f"2. Compile Android APK: docker compose run --rm builder /app/scripts/build_apk.sh {app_name}"
+    )
+
+
+if __name__ == "__main__":
+    mcp.run()

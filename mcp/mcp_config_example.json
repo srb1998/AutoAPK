@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "android-workbench": {
+      "command": "docker",
+      "args": [
+        "compose",
+        "-f",
+        "/ABSOLUTE/PATH/TO/android-workbench/docker-compose.yml",
+        "run",
+        "-i",
+        "--rm",
+        "toolkit",
+        "python",
+        "/app/mcp/server.py"
+      ]
+    }
+  }
+}
