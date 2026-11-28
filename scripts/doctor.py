@@ -96,14 +96,14 @@ def main() -> int:
         if input_apks:
             next_action = (
                 f"AutoAPK is ready! Found APK(s) in workspace/input/: {', '.join(input_apks)}. "
-                "Ask the user if they want to inspect one of them or build a new app."
+                "Ask the user if they want to inspect one of them, share another file/URL, or build a new app."
             )
         else:
             next_action = (
                 "AutoAPK is ready! Present the 3-option interactive menu: "
-                "(1) Inspect an APK in workspace/input/, "
-                "(2) Build an offline Android app, or "
-                "(3) Build a full-stack app (Android + FastAPI + PostgreSQL 18)."
+                "(1) Inspect an App (upload .apk/.apks/.xapk/.apkm, share a file path, or paste a URL), "
+                "(2) Build an Offline Android App, or "
+                "(3) Build a Full-Stack App (Android + FastAPI + PostgreSQL 18)."
             )
 
     result = {

@@ -46,6 +46,6 @@ Read `<AUTOAPK_DIR>/AGENTS.md` in full, then immediately respond to the user wit
 - Confirm **AutoAPK is ready** at `<AUTOAPK_DIR>` (no Android Studio or root needed).
 - If `input_apks` in `doctor.py` is non-empty, list the APK(s) found and ask if they want to inspect one right now.
 - Otherwise, present this 3-option menu and wait for their reply:
-  1. **Inspect an APK** — Drop any `.apk`, `.apks`, `.xapk`, or `.apkm` into `AutoAPK/workspace/input/` and reply `"ready"`.
-  2. **Build an Offline Android App** — Describe your app idea in plain English.
+  1. **Inspect an App** — Upload an `.apk`/`.apks`/`.xapk`/`.apkm` here, share a file path, or paste an app/download URL.
+  2. **Build an Offline Android App** — Describe your app idea in plain English (includes flagship UI/UX, spring motion, haptics, and a custom adaptive logo).
   3. **Build a Full-Stack App (Android + FastAPI + PostgreSQL 18)** — Describe your app idea and I will build the app, API, and database end to end.

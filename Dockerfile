@@ -47,6 +47,7 @@ WORKDIR /work
 
 COPY router /app/router
 COPY mcp /app/mcp
+COPY skills /app/skills
 
 ENTRYPOINT []
 CMD ["bash"]

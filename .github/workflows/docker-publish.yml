@@ -8,6 +8,7 @@ on:
       - "Dockerfile.builder"
       - "router/**"
       - "mcp/**"
+      - "skills/**"
       - "scripts/build_apk.sh"
       - ".github/workflows/docker-publish.yml"
   workflow_dispatch:

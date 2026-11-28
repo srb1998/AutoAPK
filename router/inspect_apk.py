@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """
 Auto-router for Android APK static inspection.
-Supports standalone .apk files and split archives (.apks, .xapk, .apkm).
+Supports:
+- Local files: .apk, .apks, .xapk, .apkm
+- Direct download URLs (GitHub Releases, direct APK/XAPK/APKS links)
+- F-Droid package URLs (https://f-droid.org/.../packages/<pkg_id>/)
+- Google Play Store URLs (extracts package ID, checks F-Droid, or guides adb/upload fallback)
+
 Detects the app framework (Flutter, React Native, Unity, Xamarin, Java/Kotlin)
 and runs the matching static analysis tools into an AI-friendly output folder.
 """
@@ -9,12 +14,18 @@ and runs the matching static analysis tools into an AI-friendly output folder.
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any
+
+SUPPORTED_EXTS = {".apk", ".apks", ".xapk", ".apkm"}
+DEFAULT_INPUT_DIR = Path("/work/input")
 
 
 def sha256_file(path: Path) -> str:
@@ -23,6 +34,82 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _sanitize_filename(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", name).strip("._")
+    return cleaned or "downloaded.apk"
+
+
+def _try_fdroid_download(pkg_id: str, input_dir: Path) -> Path | None:
+    api_url = f"https://f-droid.org/api/v1/packages/{urllib.parse.quote(pkg_id)}"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "AutoAPK/2.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            meta = json.loads(resp.read().decode("utf-8"))
+        version_code = meta.get("suggestedVersionCode")
+        if not version_code:
+            packages = meta.get("packages") or []
+            if packages:
+                version_code = packages[0].get("versionCode")
+        if not version_code:
+            return None
+        apk_url = f"https://f-droid.org/repo/{pkg_id}_{version_code}.apk"
+        return download_to_input(apk_url, input_dir)
+    except Exception:
+        return None
+
+
+def download_to_input(source: str, input_dir: Path = DEFAULT_INPUT_DIR) -> Path:
+    """Download a direct APK/XAPK/APKS URL or F-Droid package into workspace/input/."""
+    input_dir.mkdir(parents=True, exist_ok=True)
+    parsed = urllib.parse.urlparse(source)
+    host = parsed.netloc.lower()
+
+    # 1) Play Store URL -> extract package ID and try F-Droid public API
+    if "play.google.com" in host:
+        pkg_id = urllib.parse.parse_qs(parsed.query).get("id", [None])[0]
+        if not pkg_id:
+            raise ValueError("Could not find package 'id=' parameter in Play Store URL.")
+        fdroid_apk = _try_fdroid_download(pkg_id, input_dir)
+        if fdroid_apk:
+            return fdroid_apk
+        raise ValueError(
+            f"Google Play does not allow anonymous direct APK downloads for '{pkg_id}'. "
+            "Upload the .apk/.apks/.xapk/.apkm file in chat, provide a direct download URL, "
+            "or connect an Android phone with the app installed via USB (adb)."
+        )
+
+    # 2) F-Droid package page URL -> resolve latest APK via F-Droid API
+    if "f-droid.org" in host and "/packages/" in parsed.path:
+        pkg_id = parsed.path.rstrip("/").split("/")[-1]
+        fdroid_apk = _try_fdroid_download(pkg_id, input_dir)
+        if fdroid_apk:
+            return fdroid_apk
+        raise ValueError(f"Could not resolve an APK from F-Droid for package '{pkg_id}'.")
+
+    # 3) Direct URL download (.apk, .apks, .xapk, .apkm)
+    req = urllib.request.Request(source, headers={"User-Agent": "AutoAPK/2.0"})
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        cd = resp.headers.get("Content-Disposition", "")
+        filename = ""
+        if "filename=" in cd:
+            filename = cd.split("filename=")[-1].split(";")[0].strip(' "\'')
+        if not filename:
+            filename = Path(urllib.parse.urlparse(resp.geturl()).path).name or "downloaded.apk"
+        filename = _sanitize_filename(filename)
+        if Path(filename).suffix.lower() not in SUPPORTED_EXTS:
+            filename += ".apk"
+
+        data = resp.read()
+        if not data.startswith(b"PK\x03\x04"):
+            raise ValueError(
+                f"Downloaded content from {source} is not a valid APK/ZIP archive "
+                "(the link may be an HTML webpage or blocked by bot protection)."
+            )
+        dest = input_dir / filename
+        dest.write_bytes(data)
+        return dest
 
 
 def resolve_input_apk(input_path: Path, out_dir: Path) -> tuple[Path, list[str]]:
@@ -249,15 +336,22 @@ def write_markdown_summary(report: dict[str, Any], summary_path: Path) -> None:
         "## Next Steps for Clean-Room Design",
         "1. Inspect `resources/AndroidManifest.xml` for activities, permissions, and app structure.",
         "2. Review high-level architecture in `jadx_src/` or framework-specific output.",
-        "3. Scaffold a fresh offline app (`scaffold_android_app`) or full-stack app (`scaffold_fullstack_app`) under `workspace/apps/<app_name>/`.",
-        "4. Build an installable APK with: `docker compose run --rm builder /app/scripts/build_apk.sh <app_name>`",
+        "3. Read `skills/android-ui-craft/SKILL.md` and `skills/logo-design/SKILL.md`, then write `DESIGN.md`.",
+        "4. Scaffold a fresh offline app (`scaffold_android_app`) or full-stack app (`scaffold_fullstack_app`) under `workspace/apps/<app_name>/`.",
+        "5. Build an installable APK with: `docker compose run --rm builder /app/scripts/build_apk.sh <app_name>`",
     ])
     summary_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Auto-detect APK type and run static analysis.")
-    parser.add_argument("apk", type=Path, help="Path to the .apk, .apks, .xapk, or .apkm file")
+    parser = argparse.ArgumentParser(
+        description="Auto-detect APK type and run static analysis from a local file or URL."
+    )
+    parser.add_argument(
+        "source",
+        type=str,
+        help="Path to .apk/.apks/.xapk/.apkm OR a direct / F-Droid / Play Store URL",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -271,12 +365,20 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if not args.apk.is_file():
-        print(f"Error: File not found: {args.apk}", file=sys.stderr)
-        return 1
+    if args.source.startswith(("http://", "https://")):
+        try:
+            apk_path = download_to_input(args.source, DEFAULT_INPUT_DIR)
+        except Exception as exc:
+            print(f"Error downloading APK: {exc}", file=sys.stderr)
+            return 1
+    else:
+        apk_path = Path(args.source)
+        if not apk_path.is_file():
+            print(f"Error: File not found: {apk_path}", file=sys.stderr)
+            return 1
 
-    out_dir = args.output_dir or Path("/work/analysis") / args.apk.stem
-    report = run_pipeline(args.apk, out_dir, decompile=not args.no_decompile)
+    out_dir = args.output_dir or Path("/work/analysis") / apk_path.stem
+    report = run_pipeline(apk_path, out_dir, decompile=not args.no_decompile)
     print(json.dumps(report["profile"], indent=2))
     print(f"\nFull report written to: {out_dir / 'analysis_report.json'}")
     return 0

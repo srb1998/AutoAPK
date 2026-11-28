@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """
-MCP (Model Context Protocol) server for AutoAPK.
-Exposes isolated static APK inspection, offline Android scaffolding,
-and full-stack (Kotlin/Compose + FastAPI + PostgreSQL 18) app scaffolding.
+MCP (Model Context Protocol) server for AutoAPK v2.
+Exposes:
+- Flexible static APK inspection (local file in workspace/input/ OR direct/F-Droid/Play Store URL)
+- Offline Kotlin + Jetpack Compose app scaffolding with pre-bundled spring motion, Android haptics,
+  Material Icons Extended, Lottie Compose, Edge-to-Edge, Adaptive Vector Icon, and Splash Screen
+- Full-stack (Kotlin/Compose + FastAPI + PostgreSQL 18) app scaffolding
 """
 
 import json
@@ -44,6 +47,224 @@ def _validate_names(app_name: str, package_name: str) -> str | None:
     return None
 
 
+def _write_adaptive_icons_and_theme(res_dir: Path) -> None:
+    drawable_dir = res_dir / "drawable"
+    mipmap_dir = res_dir / "mipmap-anydpi-v26"
+    values_dir = res_dir / "values"
+    drawable_dir.mkdir(parents=True, exist_ok=True)
+    mipmap_dir.mkdir(parents=True, exist_ok=True)
+    values_dir.mkdir(parents=True, exist_ok=True)
+
+    (values_dir / "themes.xml").write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AutoAPK.App" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.AutoAPK.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0F1117</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.AutoAPK.App</item>
+    </style>
+</resources>
+""",
+        encoding="utf-8",
+    )
+
+    adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
+"""
+    (mipmap_dir / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+    (mipmap_dir / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+
+    (drawable_dir / "ic_launcher_background.xml").write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0F1117"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#1A2234"
+        android:pathData="M54,12 A42,42 0 1,0 54,96 A42,42 0 1,0 54,12 Z" />
+</vector>
+""",
+        encoding="utf-8",
+    )
+
+    # Geometric foreground mark strictly inside the 24..84 safe zone
+    (drawable_dir / "ic_launcher_foreground.xml").write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M54,28 L76,66 L62,66 L54,52 L46,66 L32,66 Z" />
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M48,72 L60,72 L54,82 Z" />
+</vector>
+""",
+        encoding="utf-8",
+    )
+
+    (drawable_dir / "ic_launcher_monochrome.xml").write_text(
+        """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,28 L76,66 L62,66 L54,52 L46,66 L32,66 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48,72 L60,72 L54,82 Z" />
+</vector>
+""",
+        encoding="utf-8",
+    )
+
+
+def _write_ui_feedback(ui_dir: Path, package_name: str) -> None:
+    ui_dir.mkdir(parents=True, exist_ok=True)
+    (ui_dir / "UiFeedback.kt").write_text(
+        f"""package {package_name}.ui
+
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+
+/**
+ * Material 3 Expressive spring physics presets.
+ * Prefer these over fixed-duration linear tweens for tactile, responsive motion.
+ */
+object ExpressiveMotion {{
+    val bouncySpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium,
+    )
+    val snappySpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    val gentleSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = Spring.StiffnessLow,
+    )
+}}
+
+/**
+ * API-safe Android haptic feedback controller.
+ * Uses native View.performHapticFeedback constants with clean fallbacks down to API 26.
+ */
+class AppHaptics(private val view: View) {{
+    fun tap() {{
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }}
+
+    fun tick() {{
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }}
+
+    fun toggleOn() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {{
+            HapticFeedbackConstants.TOGGLE_ON
+        }} else {{
+            HapticFeedbackConstants.CLOCK_TICK
+        }}
+        view.performHapticFeedback(code)
+    }}
+
+    fun toggleOff() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {{
+            HapticFeedbackConstants.TOGGLE_OFF
+        }} else {{
+            HapticFeedbackConstants.KEYBOARD_TAP
+        }}
+        view.performHapticFeedback(code)
+    }}
+
+    fun confirm() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {{
+            HapticFeedbackConstants.CONFIRM
+        }} else {{
+            HapticFeedbackConstants.KEYBOARD_TAP
+        }}
+        view.performHapticFeedback(code)
+    }}
+
+    fun reject() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {{
+            HapticFeedbackConstants.REJECT
+        }} else {{
+            HapticFeedbackConstants.LONG_PRESS
+        }}
+        view.performHapticFeedback(code)
+    }}
+}}
+
+@Composable
+fun rememberAppHaptics(): AppHaptics {{
+    val view = LocalView.current
+    return remember(view) {{ AppHaptics(view) }}
+}}
+
+/**
+ * Hardware-accelerated spring press modifier using graphicsLayer (zero recomposition jank).
+ */
+fun Modifier.bouncyClick(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.95f,
+    onClick: () -> Unit,
+): Modifier = composed {{
+    val interactionSource = remember {{ MutableInteractionSource() }}
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) pressedScale else 1f,
+        animationSpec = ExpressiveMotion.bouncySpring,
+        label = "bouncy_click_scale",
+    )
+    this
+        .graphicsLayer {{
+            scaleX = scale
+            scaleY = scale
+        }}
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+        )
+}}
+""",
+        encoding="utf-8",
+    )
+
+
 def _write_android_project(
     android_dir: Path,
     app_name: str,
@@ -52,9 +273,10 @@ def _write_android_project(
 ) -> None:
     pkg_path = Path(*package_name.split("."))
     src_dir = android_dir / "app" / "src" / "main" / "java" / pkg_path
-    res_dir = android_dir / "app" / "src" / "main" / "res" / "values"
+    res_dir = android_dir / "app" / "src" / "main" / "res"
     src_dir.mkdir(parents=True, exist_ok=True)
-    res_dir.mkdir(parents=True, exist_ok=True)
+    _write_adaptive_icons_and_theme(res_dir)
+    _write_ui_feedback(src_dir / "ui", package_name)
 
     (android_dir / "gradle.properties").write_text(
         """org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
@@ -148,6 +370,9 @@ dependencies {{
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.core:core-splashscreen:1.2.0")
+    implementation("com.airbnb.android:lottie-compose:6.6.7")
 {extra_deps}
 }}
 """,
@@ -170,6 +395,9 @@ dependencies {{
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 {internet_perm}    <application
         android:label="{app_name}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.AutoAPK.Starting"
         android:allowBackup="true"
         android:supportsRtl="true"{cleartext_attr}>
         <activity
@@ -192,14 +420,23 @@ dependencies {{
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -208,7 +445,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import {package_name}.ui.bouncyClick
+import {package_name}.ui.rememberAppHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -217,12 +458,18 @@ import okhttp3.Request
 
 class MainActivity : ComponentActivity() {{
     override fun onCreate(savedInstanceState: Bundle?) {{
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {{
-            MaterialTheme {{
-                Surface(modifier = Modifier.fillMaxSize()) {{
-                    BackendHealthScreen()
-                }}
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF38BDF8),
+                    background = Color(0xFF0F1117),
+                    surface = Color(0xFF171B26),
+                ),
+            ) {{
+                BackendHealthScreen()
             }}
         }}
     }}
@@ -231,36 +478,65 @@ class MainActivity : ComponentActivity() {{
 @Composable
 fun BackendHealthScreen() {{
     val scope = rememberCoroutineScope()
+    val haptics = rememberAppHaptics()
     val client = remember {{ OkHttpClient() }}
     var statusText by remember {{ mutableStateOf("API URL: ${{BuildConfig.API_BASE_URL}}") }}
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {{
-        Text(text = "{app_name}", style = MaterialTheme.typography.headlineMedium)
-        Text(text = statusText, modifier = Modifier.padding(vertical = 16.dp))
-        Button(onClick = {{
-            scope.launch {{
-                statusText = "Checking backend..."
-                statusText = withContext(Dispatchers.IO) {{
-                    try {{
-                        val req = Request.Builder()
-                            .url("${{BuildConfig.API_BASE_URL}}/health")
-                            .build()
-                        client.newCall(req).execute().use {{ resp ->
-                            "HTTP ${{resp.code}}: ${{resp.body?.string() ?: ""}}"
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) {{ innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {{
+            Icon(
+                imageVector = Icons.Rounded.CloudDone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "{app_name}", style = MaterialTheme.typography.headlineMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.bouncyClick {{
+                    haptics.tap()
+                    scope.launch {{
+                        statusText = "Checking backend..."
+                        val result = withContext(Dispatchers.IO) {{
+                            try {{
+                                val req = Request.Builder()
+                                    .url("${{BuildConfig.API_BASE_URL}}/health")
+                                    .build()
+                                client.newCall(req).execute().use {{ resp ->
+                                    Pair(resp.isSuccessful, "HTTP ${{resp.code}}: ${{resp.body?.string() ?: ""}}")
+                                }}
+                            }} catch (e: Exception) {{
+                                Pair(false, "Error: ${{e.message}}")
+                            }}
                         }}
-                    }} catch (e: Exception) {{
-                        "Error: ${{e.message}}"
+                        statusText = result.second
+                        if (result.first) haptics.confirm() else haptics.reject()
                     }}
-                }}
+                }},
+            ) {{
+                Text(
+                    text = "Ping FastAPI Backend",
+                    color = Color(0xFF081018),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                )
             }}
-        }}) {{
-            Text("Ping FastAPI Backend")
         }}
     }}
 }}
@@ -271,22 +547,83 @@ fun BackendHealthScreen() {{
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import {package_name}.ui.bouncyClick
+import {package_name}.ui.rememberAppHaptics
 
 class MainActivity : ComponentActivity() {{
     override fun onCreate(savedInstanceState: Bundle?) {{
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {{
-            MaterialTheme {{
-                Surface(modifier = Modifier.fillMaxSize()) {{
-                    Box(contentAlignment = Alignment.Center) {{
-                        Text(text = "Hello from {app_name}")
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF38BDF8),
+                    background = Color(0xFF0F1117),
+                    surface = Color(0xFF171B26),
+                ),
+            ) {{
+                val haptics = rememberAppHaptics()
+                var taps by remember {{ mutableIntStateOf(0) }}
+                Scaffold(containerColor = MaterialTheme.colorScheme.background) {{ innerPadding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {{
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp),
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(text = "{app_name}", style = MaterialTheme.typography.headlineMedium)
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.bouncyClick {{
+                                taps += 1
+                                haptics.toggleOn()
+                            }},
+                        ) {{
+                            Text(
+                                text = "Tactile Tap ($taps)",
+                                color = Color(0xFF081018),
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                            )
+                        }}
                     }}
                 }}
             }}
@@ -497,14 +834,21 @@ def list_workspace_apks() -> list[str]:
 
 
 @mcp.tool()
-def inspect_apk(apk_filename: str, decompile: bool = True) -> str:
+def inspect_apk(source: str, decompile: bool = True) -> str:
     """
     Auto-detect an APK's framework (Java/Kotlin, Flutter, React Native, Unity, Xamarin)
-    and run the appropriate static inspection tools into workspace/analysis/<app_name>/.
+    and run static inspection into workspace/analysis/<app_name>/.
+    Accepts either a filename in workspace/input/ OR a direct / F-Droid / Play Store URL.
     """
-    apk_path = _safe_resolve(INPUT_DIR, apk_filename)
-    if not apk_path.is_file():
-        return json.dumps({"error": f"File not found in workspace/input/: {apk_filename}"})
+    if source.startswith(("http://", "https://")):
+        try:
+            apk_path = apk_router.download_to_input(source, INPUT_DIR)
+        except Exception as exc:
+            return json.dumps({"error": str(exc)})
+    else:
+        apk_path = _safe_resolve(INPUT_DIR, source)
+        if not apk_path.is_file():
+            return json.dumps({"error": f"File not found in workspace/input/: {source}"})
 
     out_dir = ANALYSIS_DIR / apk_path.stem
     report = apk_router.run_pipeline(apk_path, out_dir, decompile=decompile)
@@ -552,7 +896,9 @@ def search_decompiled_code(app_name: str, query: str, max_results: int = 30) -> 
 @mcp.tool()
 def scaffold_android_app(app_name: str, package_name: str = "com.example.myapp") -> str:
     """
-    Create a standalone offline Kotlin + Jetpack Compose Android project in workspace/apps/<app_name>/.
+    Create a standalone offline Kotlin + Jetpack Compose Android project in workspace/apps/<app_name>/
+    with pre-bundled UiFeedback.kt (spring motion + Android haptics), Material Icons Extended,
+    Lottie Compose, Edge-to-Edge, Adaptive Vector Icon, and Splash Screen.
     """
     err = _validate_names(app_name, package_name)
     if err:
@@ -565,7 +911,9 @@ def scaffold_android_app(app_name: str, package_name: str = "com.example.myapp")
     _write_android_project(project_dir, app_name, package_name, api_base_url=None)
     return (
         f"Scaffolded offline Kotlin/Compose app at workspace/apps/{app_name} "
-        f"(package: {package_name}). Build the APK by running:\n"
+        f"(package: {package_name}) with UiFeedback.kt, Adaptive Icon, and Splash Screen.\n"
+        f"Next: read skills/android-ui-craft/SKILL.md and skills/logo-design/SKILL.md, "
+        f"write DESIGN.md, customize the logo & UI, then build with:\n"
         f"docker compose run --rm builder /app/scripts/build_apk.sh {app_name}"
     )
 
@@ -578,8 +926,9 @@ def scaffold_fullstack_app(
 ) -> str:
     """
     Create a complete full-stack app in workspace/apps/<app_name>/ containing:
-    - android/: Kotlin + Jetpack Compose client wired to BuildConfig.API_BASE_URL (OkHttp + Coroutines)
-    - backend/: Self-hosted FastAPI + PostgreSQL 18 Docker stack ready for local testing & VPS deployment
+    - android/: Kotlin + Compose client with UiFeedback.kt (spring motion + haptics),
+      Adaptive Icon, Splash Screen, Material Icons Extended, Lottie, and BuildConfig.API_BASE_URL
+    - backend/: Self-hosted FastAPI + PostgreSQL 18 Docker stack
     - SPEC.md: Feature and API contract template
     """
     err = _validate_names(app_name, package_name)
@@ -617,8 +966,9 @@ def scaffold_fullstack_app(
 
     return (
         f"Scaffolded full-stack app at workspace/apps/{app_name}/ (android/ + backend/ + SPEC.md).\n"
-        f"1. Start FastAPI + Postgres 18: cd workspace/apps/{app_name}/backend && docker compose up --build\n"
-        f"2. Compile Android APK: docker compose run --rm builder /app/scripts/build_apk.sh {app_name}"
+        f"1. Read skills/android-ui-craft/SKILL.md + skills/logo-design/SKILL.md and write DESIGN.md\n"
+        f"2. Start FastAPI + Postgres 18: cd workspace/apps/{app_name}/backend && docker compose up --build\n"
+        f"3. Compile Android APK: docker compose run --rm builder /app/scripts/build_apk.sh {app_name}"
     )
 
 

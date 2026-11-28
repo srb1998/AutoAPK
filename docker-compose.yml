@@ -9,6 +9,7 @@ services:
       - ./workspace:/work
       - ./router:/app/router:ro
       - ./mcp:/app/mcp:ro
+      - ./skills:/app/skills:ro
     working_dir: /work
     stdin_open: true
     tty: true
