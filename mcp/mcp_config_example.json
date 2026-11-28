@@ -1,11 +1,11 @@
 {
   "mcpServers": {
-    "android-workbench": {
+    "autoapk": {
       "command": "docker",
       "args": [
         "compose",
         "-f",
-        "/ABSOLUTE/PATH/TO/android-workbench/docker-compose.yml",
+        "/ABSOLUTE/PATH/TO/AutoAPK/docker-compose.yml",
         "run",
         "-i",
         "--rm",

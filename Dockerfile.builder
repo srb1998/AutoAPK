@@ -1,5 +1,8 @@
 FROM eclipse-temurin:21-jdk-jammy
 
+LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
+      org.opencontainers.image.description="AutoAPK headless Android SDK + Gradle APK builder"
+
 ENV DEBIAN_FRONTEND=noninteractive \
     ANDROID_SDK_ROOT=/opt/android-sdk \
     ANDROID_HOME=/opt/android-sdk \

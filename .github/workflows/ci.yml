@@ -1,0 +1,37 @@
+name: CI Smoke Test
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate Python scripts syntax
+        run: |
+          python3 -m py_compile scripts/doctor.py scripts/setup_dsh.py router/inspect_apk.py mcp/server.py
+
+      - name: Build toolkit and builder images
+        run: docker compose build
+
+      - name: Verify doctor.py reports ready
+        run: python3 scripts/doctor.py
+
+      - name: Scaffold and compile offline Android APK
+        run: |
+          docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_android_app('ci-offline', 'com.autoapk.cioffline'))"
+          docker compose run --rm builder /app/scripts/build_apk.sh ci-offline
+          test -s workspace/output/ci-offline-debug.apk
+
+      - name: Scaffold and compile full-stack Android APK
+        run: |
+          docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_fullstack_app('ci-fullstack', 'com.autoapk.cifullstack'))"
+          docker compose run --rm builder /app/scripts/build_apk.sh ci-fullstack
+          test -s workspace/output/ci-fullstack-debug.apk

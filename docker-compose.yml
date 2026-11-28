@@ -1,11 +1,10 @@
 services:
   # Lightweight static analysis & MCP server container
   toolkit:
+    image: ghcr.io/srb1998/autoapk-toolkit:latest
     build:
       context: .
       dockerfile: Dockerfile
-    image: android-workbench-toolkit:latest
-    container_name: android-workbench-toolkit
     volumes:
       - ./workspace:/work
       - ./router:/app/router:ro
@@ -15,12 +14,13 @@ services:
     tty: true
 
   # Headless Android SDK + Gradle compiler (builds .apk without Android Studio)
+  # Pinned to linux/amd64 because Android SDK Linux build-tools (aapt2) ship x86_64 binaries
   builder:
+    image: ghcr.io/srb1998/autoapk-builder:latest
+    platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile.builder
-    image: android-workbench-builder:latest
-    container_name: android-workbench-builder
     volumes:
       - ./workspace:/work
       - ./scripts:/app/scripts:ro

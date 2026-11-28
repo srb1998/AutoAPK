@@ -1,5 +1,8 @@
 FROM eclipse-temurin:21-jdk-jammy
 
+LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
+      org.opencontainers.image.description="AutoAPK static APK inspection toolkit and MCP server"
+
 ENV DEBIAN_FRONTEND=noninteractive \
     VENV_PATH=/opt/venv \
     JADX_VERSION=1.5.1 \

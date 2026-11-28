@@ -1,45 +1,69 @@
-# android-workbench
+# AutoAPK
 
-An end-to-end, zero-bloat **Dockerized Android static inspection and full-stack app factory**, built for AI coding agents (**DeepSeek Harness**, **Claude Code**, **OpenCode**, and MCP-compatible harnesses).
+[![CI Smoke Test](https://github.com/srb1998/AutoAPK/actions/workflows/ci.yml/badge.svg)](https://github.com/srb1998/AutoAPK/actions/workflows/ci.yml)
+[![Docker Images](https://github.com/srb1998/AutoAPK/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/srb1998/AutoAPK/actions/workflows/docker-publish.yml)
 
-> **No Android Studio, no root, zero laptop clutter:** Inspect APKs in `toolkit`, scaffold **Kotlin/Compose + FastAPI + PostgreSQL 18** full-stack apps, and compile installable `.apk` files headlessly in `builder`.
+**Inspect APKs and build installable full-stack Android apps using AI agents inside Docker — zero Android Studio, zero root, zero laptop bloat.**
 
-## Architecture
-1. **`toolkit` (`Dockerfile`)**: Static APK inspector & MCP server (`jadx`, `Apktool`, `APKiD`, `hermes-dec`, `ripgrep`, `adb`, pinned `mcp<2`). Handles `.apk` and split archives (`.apks`, `.xapk`, `.apkm`).
-2. **`builder` (`Dockerfile.builder`)**: Headless Android 16 (API 36) SDK + Gradle 8.13 compiler. Compiles both offline apps (`workspace/apps/<name>/`) and full-stack apps (`workspace/apps/<name>/android/`) into `workspace/output/<name>-debug.apk`.
-3. **Self-Hosted Backend Template (`scaffold_fullstack_app`)**: Generates a deploy-ready **FastAPI + PostgreSQL 18** Docker stack inside `workspace/apps/<name>/backend/` wired to your Android app via `BuildConfig.API_BASE_URL`.
+Built for **DeepSeek Harness (`dsh`)**, **Claude Code**, **OpenCode**, and any MCP-compatible coding agent.
 
-## Quickstart
+---
 
-### 1. Build Containers (One-Time)
-```bash
-docker compose build
+## AI-First Quickstart (Recommended — Zero Manual Setup)
+
+Make sure **Docker Desktop** is installed, open your AI coding agent (`dsh web`, Claude Code, OpenCode, etc.) anywhere on your laptop, and paste this **single prompt**:
+
+```text
+Read https://raw.githubusercontent.com/srb1998/AutoAPK/main/INSTALL.md and set up AutoAPK for me.
 ```
 
-### 2. Inspect an APK
-Drop an authorised or practice APK into `workspace/input/sample.apk`:
+Your agent will automatically clone AutoAPK, verify Docker, pull pre-built containers from GitHub Container Registry, and ask whether you want to **inspect an APK**, **build an offline Android app**, or **build a full-stack app (Android + FastAPI + PostgreSQL 18)**.
+
+---
+
+## Manual Quickstart (2 Commands)
+
+If you prefer running commands yourself:
+
 ```bash
-docker compose run --rm toolkit python /app/router/inspect_apk.py /work/input/sample.apk
+git clone https://github.com/srb1998/AutoAPK.git && cd AutoAPK
+python scripts/doctor.py
 ```
 
-### 3. Scaffold & Run a Full-Stack App (Android + FastAPI + PostgreSQL 18)
-```bash
-# 1) Scaffold android/ + backend/ + SPEC.md
-docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_fullstack_app('my-fullstack-app', 'com.example.myfullstack'))"
+Follow the `next_action` printed by `doctor.py` (`docker compose pull` or `docker compose build`), then start your AI agent inside the `AutoAPK` folder and type **`start`**.
 
-# 2) Start the self-hosted FastAPI + PostgreSQL 18 backend
-cd workspace/apps/my-fullstack-app/backend
-docker compose up --build -d
+---
 
-# 3) Compile the installable Android APK (back in repo root)
-cd ../../../..
-docker compose run --rm builder /app/scripts/build_apk.sh my-fullstack-app
+## What's Inside
+
+| Component | Purpose |
+|---|---|
+| **`toolkit`** (`ghcr.io/srb1998/autoapk-toolkit:latest`) | Static APK auto-router & MCP server (`jadx`, `Apktool`, `APKiD`, `hermes-dec`, `ripgrep`, `adb`, pinned `mcp<2`). Supports `.apk`, `.apks`, `.xapk`, `.apkm`. |
+| **`builder`** (`ghcr.io/srb1998/autoapk-builder:latest`) | Headless **Android 16 (API 36) SDK + Gradle 8.13** compiler. Compiles offline and full-stack Kotlin/Compose apps into `workspace/output/<app>-debug.apk`. |
+| **Full-Stack Scaffolder** (`scaffold_fullstack_app`) | Generates a deploy-ready **Kotlin/Compose** client + **FastAPI + PostgreSQL 18** Docker backend + `SPEC.md` under `workspace/apps/<app>/`. |
+| **AI Doctor & DSH Setup** (`scripts/doctor.py`, `scripts/setup_dsh.py`) | One-call JSON health check for AI agents + automatic DeepSeek Harness MCP patch generator. |
+
+## Workspace Layout
+
+Every generated file stays neatly organised on your disk (and gitignored from AutoAPK):
+
+```text
+AutoAPK/workspace/
+├── input/      # Drop .apk / .xapk files here for inspection
+├── analysis/   # Decompiled output & SUMMARY.md
+├── apps/       # Each project lives isolated in workspace/apps/<project_name>/
+└── output/     # Ready-to-install <project_name>-debug.apk files
 ```
-Your installable APK is saved at `workspace/output/my-fullstack-app-debug.apk`.
-- On an **Android Emulator**, `http://10.0.2.2:8000` connects directly to your laptop's FastAPI server.
-- On a **real unrooted phone** over Wi-Fi, set `API_BASE_URL` in `android/app/build.gradle.kts` to `http://<YOUR_LAPTOP_LAN_IP>:8000` (or your deployed VPS HTTPS URL) and rebuild.
+
+## Optional: Enable Native MCP Tools in DeepSeek Harness (`dsh`)
+
+```bash
+python scripts/setup_dsh.py
+dsh web --patch dsh.patch.yml
+```
 
 ## Zero-Trace Cleanup
+
 ```bash
 docker compose down --rmi all --volumes --remove-orphans
 ```

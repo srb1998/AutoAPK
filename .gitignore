@@ -1,22 +1,22 @@
-# Never commit APKs, analysis dumps, secrets, or build artifacts
+# Never commit APKs, analysis dumps, personal apps, secrets, or build artifacts
 workspace/input/*
 !workspace/input/.gitkeep
 workspace/analysis/*
 !workspace/analysis/.gitkeep
-workspace/output/*
-!workspace/output/.gitkeep
-workspace/apps/*/build/
-workspace/apps/*/.gradle/
-workspace/apps/*/android/build/
-workspace/apps/*/android/.gradle/
 workspace/apps/*
 !workspace/apps/.gitkeep
+workspace/output/*
+!workspace/output/.gitkeep
 *.apk
 *.apks
 *.xapk
 *.apkm
 *.dex
 *.so
+
+# Local agent / MCP generated patches
+dsh.patch.yml
+android-mcp.patch.yml
 
 # Python & environment
 __pycache__/

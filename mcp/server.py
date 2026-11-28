@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MCP (Model Context Protocol) server for android-workbench.
+MCP (Model Context Protocol) server for AutoAPK.
 Exposes isolated static APK inspection, offline Android scaffolding,
 and full-stack (Kotlin/Compose + FastAPI + PostgreSQL 18) app scaffolding.
 """
@@ -25,7 +25,7 @@ ANALYSIS_DIR = WORK_DIR / "analysis"
 APPS_DIR = WORK_DIR / "apps"
 SUPPORTED_EXTS = {".apk", ".apks", ".xapk", ".apkm"}
 
-mcp = FastMCP("android-workbench")
+mcp = FastMCP("autoapk")
 
 
 def _safe_resolve(base: Path, relative: str) -> Path:
@@ -342,7 +342,7 @@ JWT_SECRET=replace_with_a_long_random_secret
         encoding="utf-8",
     )
 
-    # Note: PostgreSQL 18 mounts data at /var/lib/postgresql (not /var/lib/postgresql/data)
+    # PostgreSQL 18 mounts data at /var/lib/postgresql
     (backend_dir / "docker-compose.yml").write_text(
         f"""services:
   db:
