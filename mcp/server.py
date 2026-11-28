@@ -97,7 +97,7 @@ include(":app")
     )
 
     build_config_line = (
-        f'        buildConfigField("String", "API_BASE_URL", "\"{api_base_url}\"")'
+        f'        buildConfigField("String", "API_BASE_URL", "\\"{api_base_url}\\"")'
         if api_base_url
         else ""
     )
