@@ -18,6 +18,10 @@ REQUIRED_IMAGES = [
     "ghcr.io/srb1998/autoapk-toolkit:latest",
     "ghcr.io/srb1998/autoapk-builder:latest",
 ]
+OPTIONAL_GAME_IMAGES = [
+    "ghcr.io/srb1998/autoapk-godot:latest",
+    "ghcr.io/srb1998/autoapk-blender:latest",
+]
 
 
 def run_check(cmd: list[str], timeout: int = 15) -> tuple[bool, str]:
@@ -38,7 +42,7 @@ def run_check(cmd: list[str], timeout: int = 15) -> tuple[bool, str]:
 
 
 def main() -> int:
-    for sub in ("input", "analysis", "apps", "output"):
+    for sub in ("input", "analysis", "apps", "output", "keys"):
         (WORKSPACE / sub).mkdir(parents=True, exist_ok=True)
 
     docker_installed = shutil.which("docker") is not None
@@ -46,6 +50,7 @@ def main() -> int:
     compose_ok = False
     compose_version = ""
     images_present: dict[str, bool] = {img: False for img in REQUIRED_IMAGES}
+    optional_game_images_present: dict[str, bool] = {img: False for img in OPTIONAL_GAME_IMAGES}
 
     if docker_installed:
         docker_running, _ = run_check(["docker", "info", "--format", "{{.ServerVersion}}"])
@@ -54,6 +59,9 @@ def main() -> int:
             for img in REQUIRED_IMAGES:
                 ok, _ = run_check(["docker", "image", "inspect", img])
                 images_present[img] = ok
+            for img in OPTIONAL_GAME_IMAGES:
+                ok, _ = run_check(["docker", "image", "inspect", img])
+                optional_game_images_present[img] = ok
 
     input_apks = sorted(
         p.name
@@ -69,6 +77,11 @@ def main() -> int:
         p.name
         for p in (WORKSPACE / "output").iterdir()
         if p.is_file() and p.suffix.lower() == ".apk"
+    )
+    output_bundles = sorted(
+        p.name
+        for p in (WORKSPACE / "output").iterdir()
+        if p.is_file() and p.suffix.lower() == ".aab"
     )
 
     compose_path = REPO_ROOT / "docker-compose.yml"
@@ -100,10 +113,11 @@ def main() -> int:
             )
         else:
             next_action = (
-                "AutoAPK is ready! Present the 3-option interactive menu: "
+                "AutoAPK is ready! Present the 4-option interactive menu: "
                 "(1) Inspect an App (upload .apk/.apks/.xapk/.apkm, share a file path, or paste a URL), "
-                "(2) Build an Offline Android App, or "
-                "(3) Build a Full-Stack App (Android + FastAPI + PostgreSQL 18)."
+                "(2) Build an Offline Android App, "
+                "(3) Build a Full-Stack App (Android + FastAPI + PostgreSQL 18), or "
+                "(4) Build an Android Game (Native Godot 4 2D/3D or Fast Offline Web-Game Wrapper)."
             )
 
     result = {
@@ -117,9 +131,11 @@ def main() -> int:
         "docker_compose_ok": compose_ok,
         "docker_compose_version": compose_version,
         "images_present": images_present,
+        "optional_game_images_present": optional_game_images_present,
         "input_apks": input_apks,
         "existing_apps": existing_apps,
         "output_apks": output_apks,
+        "output_bundles": output_bundles,
         "next_action": next_action,
     }
 

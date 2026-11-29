@@ -1,5 +1,5 @@
 services:
-  # Lightweight static analysis & MCP server container
+  # Lightweight static analysis, MCP server, and sprite/asset helpers
   toolkit:
     image: ghcr.io/srb1998/autoapk-toolkit:latest
     build:
@@ -10,11 +10,12 @@ services:
       - ./router:/app/router:ro
       - ./mcp:/app/mcp:ro
       - ./skills:/app/skills:ro
+      - ./scripts:/app/scripts:ro
     working_dir: /work
     stdin_open: true
     tty: true
 
-  # Headless Android SDK + Gradle compiler (builds .apk without Android Studio)
+  # Headless Android SDK + Gradle compiler (native Kotlin/Compose & offline Web-Game Wrapper)
   # Pinned to linux/amd64 because Android SDK Linux build-tools (aapt2) ship x86_64 binaries
   builder:
     image: ghcr.io/srb1998/autoapk-builder:latest
@@ -30,5 +31,36 @@ services:
     stdin_open: true
     tty: true
 
+  # OPTIONAL Game Studio (--profile games): Headless Godot 4 Android APK/AAB exporter + gltfpack
+  godot-builder:
+    image: ghcr.io/srb1998/autoapk-godot:latest
+    platform: linux/amd64
+    profiles: ["games"]
+    build:
+      context: .
+      dockerfile: Dockerfile.godot
+    volumes:
+      - ./workspace:/work
+      - ./scripts:/app/scripts:ro
+      - godot-gradle-cache:/root/.gradle
+    working_dir: /work
+    stdin_open: true
+    tty: true
+
+  # OPTIONAL Game Studio (--profile games): Headless Blender 3D prop/kit builder & mesh optimizer
+  blender-studio:
+    image: ghcr.io/srb1998/autoapk-blender:latest
+    profiles: ["games"]
+    build:
+      context: .
+      dockerfile: Dockerfile.blender
+    volumes:
+      - ./workspace:/work
+      - ./scripts:/app/scripts:ro
+    working_dir: /work
+    stdin_open: true
+    tty: true
+
 volumes:
   gradle-cache:
+  godot-gradle-cache:

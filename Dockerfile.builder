@@ -1,7 +1,7 @@
 FROM eclipse-temurin:21-jdk-jammy
 
 LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
-      org.opencontainers.image.description="AutoAPK headless Android SDK + Gradle APK builder"
+      org.opencontainers.image.description="AutoAPK headless Android SDK + Gradle APK/AAB builder"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     ANDROID_SDK_ROOT=/opt/android-sdk \
@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     unzip \
     git \
+    python3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Gradle
@@ -39,7 +40,7 @@ RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true && \
 WORKDIR /work
 
 COPY scripts /app/scripts
-RUN chmod +x /app/scripts/build_apk.sh
+RUN chmod +x /app/scripts/build_apk.sh /app/scripts/create_keystore.sh
 
 ENTRYPOINT []
 CMD ["bash"]

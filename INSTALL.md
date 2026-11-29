@@ -45,7 +45,8 @@ and show them the generated `dsh web --patch ...` command.
 Read `<AUTOAPK_DIR>/AGENTS.md` in full, then immediately respond to the user with a concise, friendly status message:
 - Confirm **AutoAPK is ready** at `<AUTOAPK_DIR>` (no Android Studio or root needed).
 - If `input_apks` in `doctor.py` is non-empty, list the APK(s) found and ask if they want to inspect one right now.
-- Otherwise, present this 3-option menu and wait for their reply:
+- Otherwise, present this 4-option menu and wait for their reply:
   1. **Inspect an App** — Upload an `.apk`/`.apks`/`.xapk`/`.apkm` here, share a file path, or paste an app/download URL.
   2. **Build an Offline Android App** — Describe your app idea in plain English (includes flagship UI/UX, spring motion, haptics, and a custom adaptive logo).
   3. **Build a Full-Stack App (Android + FastAPI + PostgreSQL 18)** — Describe your app idea and I will build the app, API, and database end to end.
+  4. **Build an Android Game** — Native 2D/3D Godot 4 game (`--profile games`) or a fast offline Web-Game / OpenGame / Three.js wrapper with native haptics.

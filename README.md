@@ -22,6 +22,7 @@ Your agent will automatically clone AutoAPK, verify Docker, pull pre-built conta
 1. **Inspect an App** — upload an `.apk`/`.apks`/`.xapk`/`.apkm`, share a local path, or paste a direct/F-Droid/Play Store URL.
 2. **Build an Offline Android App** — with Material 3 Expressive UI/UX, spring motion, Android haptics, custom Adaptive Vector Logo, and Splash Screen.
 3. **Build a Full-Stack App** — Kotlin/Compose client + self-hosted **FastAPI + PostgreSQL 18** backend.
+4. **Build an Android Game** — Native **Godot 4** 2D/3D game (`--profile games`) or a **Fast Offline Web-Game Wrapper** (OpenGame / Three.js + native Android haptics).
 
 ---
 
@@ -47,6 +48,7 @@ Follow the `next_action` printed by `doctor.py` (`docker compose pull` or `docke
 | **Android Craft & Logo Skills** (`skills/`) | Anti-slop UI/UX rules (`android-ui-craft`), Adaptive Vector Icon rules (`logo-design`), plus `scripts/audit_icon.py`. |
 | **Pre-Bundled Motion & Haptics Kit** (`UiFeedback.kt`) | Auto-scaffolded into every app: `bouncyClick` spring physics, `AppHaptics` (API-safe native haptics), `material-icons-extended`, `lottie-compose`, `core-splashscreen`, and Adaptive Icons. |
 | **Full-Stack Scaffolder** (`scaffold_fullstack_app`) | Generates a deploy-ready **Kotlin/Compose** client + **FastAPI + PostgreSQL 18** Docker backend + `SPEC.md` under `workspace/apps/<app>/`. |
+| **Game Studio (Optional `--profile games`)** | Headless **Godot 4** (`ghcr.io/srb1998/autoapk-godot:latest`) + **Blender** (`ghcr.io/srb1998/autoapk-blender:latest`) + **`gltfpack`** + **WebViewAssetLoader** Web-Game Wrapper + **Sprite-Stacking** + free Hugging Face CC-BY-4.0 `.glb` fetcher. |
 | **AI Doctor & DSH Setup** (`scripts/doctor.py`, `scripts/setup_dsh.py`) | One-call JSON health check for AI agents + automatic DeepSeek Harness MCP patch generator. |
 
 ## Workspace Layout
@@ -58,8 +60,19 @@ AutoAPK/workspace/
 ├── input/      # Staged .apk / .apks / .xapk / .apkm files (handled automatically by the agent)
 ├── analysis/   # Decompiled output & SUMMARY.md
 ├── apps/       # Each project lives isolated in workspace/apps/<project_name>/
-└── output/     # Ready-to-install <project_name>-debug.apk files
+├── keys/       # Local upload keystores (.jks — gitignored, back up before Play Store upload)
+└── output/     # Ready-to-install .apk and Play Store signed .aab bundles
 ```
+
+## Play Store Release Builds (Signed `.apk` + Signed `.aab`)
+
+Build both a signed, R8-shrunk release `.apk` and a Google Play `.aab` bundle (with automatic local upload keystore creation and 16 KB page-size alignment check):
+
+```bash
+docker compose run --rm builder /app/scripts/build_apk.sh <app_name> playstore
+```
+
+Outputs land in `workspace/output/<app_name>-release.apk` and `workspace/output/<app_name>-release.aab`.
 
 ## Optional: Enable Native MCP Tools in DeepSeek Harness (`dsh`)
 

@@ -13,10 +13,11 @@ Whenever a user starts a new session with a greeting or setup request (`hi`, `st
    - If `"needs_images"`, run `docker compose pull` (fallback: `docker compose build`) and re-run `scripts/doctor.py`.
    - Once `"status": "ready"`:
      - If `input_apks` is non-empty, ask if they want to inspect the detected APK(s).
-     - Otherwise, present the 3-option menu:
+     - Otherwise, present the 4-option menu:
        1. **Inspect an App** (upload `.apk`/`.apks`/`.xapk`/`.apkm`, share a local path, or paste a direct/F-Droid/Play Store URL)
        2. **Build an Offline Android App** (Kotlin + Jetpack Compose + Motion/Haptics/Logo)
        3. **Build a Full-Stack App** (Kotlin/Compose + FastAPI + PostgreSQL 18)
+       4. **Build an Android Game** (Godot 4 Native 2D/3D or Fast Offline Web-Game Wrapper)
 
 ## Golden Rules
 - **Zero host pollution:** Never install `jadx`, `apktool`, Android SDK, Gradle, or Postgres directly on the user's laptop. Always run inspection in `toolkit`, compilation in `builder`, and app backends via each app's `backend/docker-compose.yml`.
@@ -75,3 +76,50 @@ Never ask the user to manually drag files into `workspace/input/`. Accept any of
    docker compose run --rm builder /app/scripts/build_apk.sh <app_name>
    ```
 7. Output APK is saved to `workspace/output/<app_name>-debug.apk`.
+
+## Play Store Release Builds (Signed `.apk` + Signed `.aab` + 16 KB Check)
+When the user wants a Play Store release bundle (or a signed, R8-shrunk release APK):
+```bash
+docker compose run --rm builder /app/scripts/build_apk.sh <app_name> playstore
+```
+- Also supports individual modes: `debug` (default), `release` (signed `.apk`), `aab` (signed `.aab`), or `playstore` (both signed `.apk` and `.aab`).
+- Automatically creates a local upload keystore in gitignored `workspace/keys/<app_name>-upload.jks` if one does not exist, enables R8 shrinking/obfuscation, and runs `scripts/check_16kb.py` to verify Google Play 16 KB page-size compliance.
+- **Keystore safety:** Never commit `workspace/keys/` to Git, and remind the user to back up their `.jks` + `-signing.properties` files safely before uploading to Google Play Console.
+
+## Workflow D: Building Android Games (Godot 4 Native & Offline Web-Game Wrapper)
+Only pull `--profile games` Docker images (`godot-builder`, `blender-studio`) when the user actually asks for a Godot 4 game or headless Blender 3D work—never slow down regular app users.
+
+### Option D1: Fast Offline Web-Game Wrapper (OpenGame / Three.js / 9:16 HTML5 Mini-Games)
+Compiles with the existing `builder` image (no Godot image download needed):
+1. Read `skills/webgame-studio/SKILL.md`, `skills/logo-design/SKILL.md`, and `skills/3d-assets-and-sprites/SKILL.md`.
+2. Scaffold with:
+   ```bash
+   docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_webgame_app('<game_name>', '<package_name>', 'portrait'))"
+   ```
+3. Build or remix the game inside `workspace/apps/<game_name>/app/src/main/assets/web/` (bundle all JS/3D/audio locally—no remote CDNs; wire `window.AndroidHaptics`).
+4. Audit the adaptive icon (`python scripts/audit_icon.py workspace/apps/<game_name>`) and compile:
+   ```bash
+   docker compose run --rm builder /app/scripts/build_apk.sh <game_name> debug
+   # Or Play Store signed APK + AAB:
+   docker compose run --rm builder /app/scripts/build_apk.sh <game_name> playstore
+   ```
+
+### Option D2: Native 2D/3D Godot 4 Game (`--profile games`)
+1. Read `skills/godot-mobile/SKILL.md` and `skills/3d-assets-and-sprites/SKILL.md`.
+2. Ensure the optional game builder image is available:
+   ```bash
+   docker compose --profile games pull godot-builder || docker compose --profile games build godot-builder
+   ```
+3. Scaffold with:
+   ```bash
+   docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_godot_game('<game_name>', '<package_name>', '2d', 'portrait'))"
+   ```
+4. Implement scenes (`scenes/`), typed GDScript (`scripts/`), and optimized assets (`assets/`).
+   - For free CC-BY-4.0 `.glb` models: `docker compose run --rm toolkit python /app/scripts/fetch_3d_asset.py search "<keyword>"`
+   - For fake-3D pixel sprite sheets: `docker compose run --rm toolkit python /app/scripts/sprite_stack.py ...`
+   - For custom low-poly props or `.glb` decimation + `gltfpack`: `docker compose --profile games run --rm blender-studio blender -b --python /app/scripts/blender_asset.py -- ...`
+5. Export APK or signed Play Store AAB:
+   ```bash
+   docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> debug
+   docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> playstore
+   ```

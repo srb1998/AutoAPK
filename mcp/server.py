@@ -330,12 +330,27 @@ include(":app")
         else ""
     )
 
+    (android_dir / "app" / "proguard-rules.pro").write_text(
+        """# AutoAPK R8 rules — keep Compose, SplashScreen, OkHttp, and Lottie safe
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+""",
+        encoding="utf-8",
+    )
+
     (android_dir / "app" / "build.gradle.kts").write_text(
         f"""plugins {{
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }}
+
+val autoApkKeystore: String? = project.findProperty("AUTOAPK_KEYSTORE") as String?
+val autoApkStorePass: String? = project.findProperty("AUTOAPK_STORE_PASSWORD") as String?
+val autoApkKeyAlias: String? = project.findProperty("AUTOAPK_KEY_ALIAS") as String?
+val autoApkKeyPass: String? = project.findProperty("AUTOAPK_KEY_PASSWORD") as String?
+val hasReleaseSigning = !autoApkKeystore.isNullOrBlank() && file(autoApkKeystore).exists()
 
 android {{
     namespace = "{package_name}"
@@ -348,6 +363,37 @@ android {{
         versionCode = 1
         versionName = "1.0"
 {build_config_line}
+    }}
+
+    signingConfigs {{
+        if (hasReleaseSigning) {{
+            create("release") {{
+                storeFile = file(autoApkKeystore!!)
+                storePassword = autoApkStorePass
+                keyAlias = autoApkKeyAlias
+                keyPassword = autoApkKeyPass
+            }}
+        }}
+    }}
+
+    buildTypes {{
+        release {{
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {{
+                signingConfig = signingConfigs.getByName("release")
+            }}
+        }}
+    }}
+
+    packaging {{
+        jniLibs {{
+            useLegacyPackaging = false
+        }}
     }}
 
     buildFeatures {{
@@ -969,6 +1015,692 @@ def scaffold_fullstack_app(
         f"1. Read skills/android-ui-craft/SKILL.md + skills/logo-design/SKILL.md and write DESIGN.md\n"
         f"2. Start FastAPI + Postgres 18: cd workspace/apps/{app_name}/backend && docker compose up --build\n"
         f"3. Compile Android APK: docker compose run --rm builder /app/scripts/build_apk.sh {app_name}"
+    )
+
+
+
+
+def _write_webgame_project(
+    project_dir: Path,
+    app_name: str,
+    package_name: str,
+    orientation: str = "portrait",
+) -> None:
+    pkg_path = Path(*package_name.split("."))
+    src_dir = project_dir / "app" / "src" / "main" / "java" / pkg_path
+    res_dir = project_dir / "app" / "src" / "main" / "res"
+    web_dir = project_dir / "app" / "src" / "main" / "assets" / "web"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    web_dir.mkdir(parents=True, exist_ok=True)
+
+    _write_adaptive_icons_and_theme(res_dir)
+
+    screen_orientation = "sensorLandscape" if orientation.lower() == "landscape" else "portrait"
+
+    (project_dir / "gradle.properties").write_text(
+        """org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+""",
+        encoding="utf-8",
+    )
+
+    (project_dir / "settings.gradle.kts").write_text(
+        f"""pluginManagement {{
+    repositories {{
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }}
+}}
+dependencyResolutionManagement {{
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {{
+        google()
+        mavenCentral()
+    }}
+}}
+rootProject.name = "{app_name}"
+include(":app")
+""",
+        encoding="utf-8",
+    )
+
+    (project_dir / "build.gradle.kts").write_text(
+        """plugins {
+    id("com.android.application") version "8.9.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.1.20" apply false
+}
+""",
+        encoding="utf-8",
+    )
+
+    (project_dir / "app" / "proguard-rules.pro").write_text(
+        """# Keep JS bridge methods for AndroidHaptics
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+""",
+        encoding="utf-8",
+    )
+
+    (project_dir / "app" / "build.gradle.kts").write_text(
+        f"""plugins {{
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}}
+
+val autoApkKeystore: String? = project.findProperty("AUTOAPK_KEYSTORE") as String?
+val autoApkStorePass: String? = project.findProperty("AUTOAPK_STORE_PASSWORD") as String?
+val autoApkKeyAlias: String? = project.findProperty("AUTOAPK_KEY_ALIAS") as String?
+val autoApkKeyPass: String? = project.findProperty("AUTOAPK_KEY_PASSWORD") as String?
+val hasReleaseSigning = !autoApkKeystore.isNullOrBlank() && file(autoApkKeystore).exists()
+
+android {{
+    namespace = "{package_name}"
+    compileSdk = 36
+
+    defaultConfig {{
+        applicationId = "{package_name}"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+    }}
+
+    signingConfigs {{
+        if (hasReleaseSigning) {{
+            create("release") {{
+                storeFile = file(autoApkKeystore!!)
+                storePassword = autoApkStorePass
+                keyAlias = autoApkKeyAlias
+                keyPassword = autoApkKeyPass
+            }}
+        }}
+    }}
+
+    buildTypes {{
+        release {{
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseSigning) {{
+                signingConfig = signingConfigs.getByName("release")
+            }}
+        }}
+    }}
+
+    packaging {{
+        jniLibs {{
+            useLegacyPackaging = false
+        }}
+    }}
+
+    compileOptions {{
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }}
+
+    kotlinOptions {{
+        jvmTarget = "17"
+    }}
+}}
+
+dependencies {{
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core-splashscreen:1.2.0")
+}}
+""",
+        encoding="utf-8",
+    )
+
+    (project_dir / "app" / "src" / "main" / "AndroidManifest.xml").write_text(
+        f"""<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:label="{app_name}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.AutoAPK.Starting"
+        android:hardwareAccelerated="true"
+        android:allowBackup="true"
+        android:supportsRtl="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="{screen_orientation}"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""",
+        encoding="utf-8",
+    )
+
+    (src_dir / "MainActivity.kt").write_text(
+        f"""package {package_name}
+
+import android.annotation.SuppressLint
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewAssetLoader
+
+class AndroidHapticsBridge(private val view: View) {{
+    private fun fire(code: Int) {{
+        view.post {{ view.performHapticFeedback(code) }}
+    }}
+
+    @JavascriptInterface
+    fun tap() = fire(HapticFeedbackConstants.KEYBOARD_TAP)
+
+    @JavascriptInterface
+    fun tick() = fire(HapticFeedbackConstants.CLOCK_TICK)
+
+    @JavascriptInterface
+    fun toggleOn() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {{
+            HapticFeedbackConstants.TOGGLE_ON
+        }} else {{
+            HapticFeedbackConstants.CLOCK_TICK
+        }}
+        fire(code)
+    }}
+
+    @JavascriptInterface
+    fun toggleOff() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {{
+            HapticFeedbackConstants.TOGGLE_OFF
+        }} else {{
+            HapticFeedbackConstants.KEYBOARD_TAP
+        }}
+        fire(code)
+    }}
+
+    @JavascriptInterface
+    fun confirm() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {{
+            HapticFeedbackConstants.CONFIRM
+        }} else {{
+            HapticFeedbackConstants.KEYBOARD_TAP
+        }}
+        fire(code)
+    }}
+
+    @JavascriptInterface
+    fun reject() {{
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {{
+            HapticFeedbackConstants.REJECT
+        }} else {{
+            HapticFeedbackConstants.LONG_PRESS
+        }}
+        fire(code)
+    }}
+}}
+
+class MainActivity : ComponentActivity() {{
+    private lateinit var webView: WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {{
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView = WebView(this).apply {{
+            setBackgroundColor(Color.parseColor("#0B0D12"))
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = false
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+            settings.apply {{
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                cacheMode = WebSettings.LOAD_DEFAULT
+                allowFileAccess = false
+                allowContentAccess = false
+            }}
+
+            addJavascriptInterface(AndroidHapticsBridge(this), "AndroidHaptics")
+
+            webViewClient = object : WebViewClient() {{
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+            }}
+        }}
+
+        setContentView(webView)
+        webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+    }}
+
+    private fun hideSystemBars() {{
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }}
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {{
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }}
+
+    override fun onPause() {{
+        super.onPause()
+        webView.onPause()
+    }}
+
+    override fun onResume() {{
+        super.onResume()
+        webView.onResume()
+    }}
+
+    override fun onDestroy() {{
+        webView.destroy()
+        super.onDestroy()
+    }}
+}}
+""",
+        encoding="utf-8",
+    )
+
+    (web_dir / "index.html").write_text(
+        f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>{app_name}</title>
+  <style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    html, body, canvas {{
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0B0D12; color: #F8FAFC;
+      font-family: system-ui, -apple-system, sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }}
+    #hud {{
+      position: fixed; top: env(safe-area-inset-top, 24px); left: 0; right: 0;
+      display: flex; justify-content: space-between; padding: 16px 24px;
+      pointer-events: none; font-weight: 700; letter-spacing: 0.04em;
+    }}
+  </style>
+</head>
+<body>
+  <div id="hud"><span>{app_name}</span><span id="score">SCORE 0</span></div>
+  <canvas id="game"></canvas>
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = 0, h = 0, score = 0;
+    const target = {{ x: 0.5, y: 0.5, r: 34, pulse: 0 }};
+
+    function resize() {{
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth; h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }}
+    window.addEventListener('resize', resize);
+    resize();
+
+    canvas.addEventListener('pointerdown', (e) => {{
+      const dx = e.clientX - target.x * w;
+      const dy = e.clientY - target.y * h;
+      if (Math.hypot(dx, dy) <= target.r + 24) {{
+        score += 1;
+        scoreEl.textContent = 'SCORE ' + score;
+        target.x = 0.2 + Math.random() * 0.6;
+        target.y = 0.25 + Math.random() * 0.55;
+        target.pulse = 1;
+        window.AndroidHaptics?.tick();
+      }} else {{
+        window.AndroidHaptics?.tap();
+      }}
+    }});
+
+    function loop() {{
+      ctx.fillStyle = '#0B0D12';
+      ctx.fillRect(0, 0, w, h);
+      target.pulse *= 0.88;
+      const cx = target.x * w, cy = target.y * h;
+      const rad = target.r * (1 + target.pulse * 0.35);
+      const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad * 2.1);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, rad * 2.1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
+      requestAnimationFrame(loop);
+    }}
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
+""",
+        encoding="utf-8",
+    )
+
+
+def _write_godot_project(
+    game_dir: Path,
+    game_name: str,
+    package_name: str,
+    mode: str = "2d",
+    orientation: str = "portrait",
+) -> None:
+    (game_dir / "scenes").mkdir(parents=True, exist_ok=True)
+    (game_dir / "scripts").mkdir(parents=True, exist_ok=True)
+    (game_dir / "assets" / "sprites").mkdir(parents=True, exist_ok=True)
+    (game_dir / "assets" / "models").mkdir(parents=True, exist_ok=True)
+    (game_dir / "assets" / "audio").mkdir(parents=True, exist_ok=True)
+
+    is_landscape = orientation.lower() == "landscape"
+    vw, vh = (1280, 720) if is_landscape else (720, 1280)
+    godot_orient = 0 if is_landscape else 1
+    renderer = "mobile"
+
+    (game_dir / "icon.svg").write_text(
+        """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#0F1117"/>
+  <circle cx="64" cy="64" r="44" fill="#1A2234"/>
+  <polygon points="64,30 92,80 74,80 64,62 54,80 36,80" fill="#38BDF8"/>
+  <polygon points="56,86 72,86 64,98" fill="#F8FAFC"/>
+</svg>
+""",
+        encoding="utf-8",
+    )
+
+    (game_dir / "project.godot").write_text(
+        f"""; AutoAPK Godot 4 Starter Project
+config_version=5
+
+[application]
+config/name="{game_name}"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.4", "Mobile")
+config/icon="res://icon.svg"
+
+[display]
+window/size/viewport_width={vw}
+window/size/viewport_height={vh}
+window/handheld/orientation={godot_orient}
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+pointing/emulate_touch_from_mouse=true
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+renderer/rendering_method="{renderer}"
+renderer/rendering_method.mobile="{renderer}"
+textures/vram_compression/import_etc2_astc=true
+""",
+        encoding="utf-8",
+    )
+
+    (game_dir / "scenes" / "Main.tscn").write_text(
+        f"""[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Main.gd" id="1"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.0588, 0.0667, 0.0902, 1)
+
+[node name="CenterBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -120.0
+offset_right = 220.0
+offset_bottom = 120.0
+alignment = 1
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="CenterBox"]
+layout_mode = 2
+text = "{game_name}"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 42
+
+[node name="ScoreLabel" type="Label" parent="CenterBox"]
+layout_mode = 2
+text = "Tap to play — Score: 0"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 24
+
+[node name="ActionButton" type="Button" parent="CenterBox"]
+custom_minimum_size = Vector2(260, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "TAP +1"
+theme_override_font_sizes/font_size = 26
+""",
+        encoding="utf-8",
+    )
+
+    (game_dir / "scripts" / "Main.gd").write_text(
+        """extends Control
+
+@onready var score_label: Label = $CenterBox/ScoreLabel
+@onready var action_button: Button = $CenterBox/ActionButton
+
+var score: int = 0
+
+
+func _ready() -> void:
+	action_button.pressed.connect(_on_action_pressed)
+
+
+func _on_action_pressed() -> void:
+	score += 1
+	score_label.text = "Score: %d" % score
+	Input.vibrate_handheld(20)
+	var tween := create_tween()
+	tween.tween_property(action_button, "scale", Vector2(0.94, 0.94), 0.05)
+	tween.tween_property(action_button, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+""",
+        encoding="utf-8",
+    )
+
+    (game_dir / "export_presets.cfg").write_text(
+        f"""[preset.0]
+
+name="Android APK"
+platform="Android"
+runnable=true
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+export_path="/work/output/{game_name}-debug.apk"
+encryption_include_filters=""
+encryption_exclude_filters=""
+encrypt_pck=false
+encrypt_directory=false
+
+[preset.0.options]
+
+gradle_build/use_gradle_build=false
+gradle_build/export_format=0
+gradle_build/min_sdk="26"
+gradle_build/target_sdk="35"
+architectures/armeabi-v7a=true
+architectures/arm64-v8a=true
+architectures/x86=false
+architectures/x86_64=false
+version/code=1
+version/name="1.0"
+package/unique_name="{package_name}"
+package/name="{game_name}"
+package/signed=true
+screen/immersive_mode=true
+screen/support_small=true
+screen/support_normal=true
+screen/support_large=true
+screen/support_xlarge=true
+keystore/release=""
+keystore/release_user=""
+keystore/release_password=""
+
+[preset.1]
+
+name="Android AAB"
+platform="Android"
+runnable=false
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+export_path="/work/output/{game_name}-release.aab"
+encryption_include_filters=""
+encryption_exclude_filters=""
+encrypt_pck=false
+encrypt_directory=false
+
+[preset.1.options]
+
+gradle_build/use_gradle_build=true
+gradle_build/export_format=1
+gradle_build/min_sdk="26"
+gradle_build/target_sdk="35"
+architectures/armeabi-v7a=true
+architectures/arm64-v8a=true
+architectures/x86=false
+architectures/x86_64=false
+version/code=1
+version/name="1.0"
+package/unique_name="{package_name}"
+package/name="{game_name}"
+package/signed=true
+screen/immersive_mode=true
+screen/support_small=true
+screen/support_normal=true
+screen/support_large=true
+screen/support_xlarge=true
+keystore/release=""
+keystore/release_user=""
+keystore/release_password=""
+""",
+        encoding="utf-8",
+    )
+
+
+@mcp.tool()
+def scaffold_webgame_app(
+    app_name: str,
+    package_name: str = "com.example.mygame",
+    orientation: str = "portrait",
+) -> str:
+    """
+    Create a fast, 100% offline Android Web-Game Wrapper (WebViewAssetLoader + hardware-accelerated
+    WebGL2/Canvas + native AndroidHaptics JS bridge + Adaptive Icon + Play Store R8/AAB support)
+    in workspace/apps/<app_name>/. Ideal for OpenGame, Three.js, and 9:16 HTML5 mini-games.
+    """
+    err = _validate_names(app_name, package_name)
+    if err:
+        return err
+
+    project_dir = _safe_resolve(APPS_DIR, app_name)
+    if project_dir.exists():
+        return f"Error: Project directory already exists: workspace/apps/{app_name}"
+
+    _write_webgame_project(project_dir, app_name, package_name, orientation=orientation)
+    return (
+        f"Scaffolded offline Web-Game Wrapper at workspace/apps/{app_name}/ "
+        f"(package: {package_name}, orientation: {orientation}).\n"
+        f"Place your game assets in workspace/apps/{app_name}/app/src/main/assets/web/\n"
+        f"Compile APK: docker compose run --rm builder /app/scripts/build_apk.sh {app_name} debug\n"
+        f"Play Store AAB: docker compose run --rm builder /app/scripts/build_apk.sh {app_name} playstore"
+    )
+
+
+@mcp.tool()
+def scaffold_godot_game(
+    game_name: str,
+    package_name: str = "com.example.mygame",
+    mode: str = "2d",
+    orientation: str = "portrait",
+) -> str:
+    """
+    Create a native Godot 4 Android game project in workspace/apps/<game_name>/ with pre-configured
+    Android APK & Play Store AAB export presets, touch input, and mobile scaling.
+    """
+    err = _validate_names(game_name, package_name)
+    if err:
+        return err
+
+    game_dir = _safe_resolve(APPS_DIR, game_name)
+    if game_dir.exists():
+        return f"Error: Project directory already exists: workspace/apps/{game_name}"
+
+    _write_godot_project(game_dir, game_name, package_name, mode=mode, orientation=orientation)
+    return (
+        f"Scaffolded Godot 4 ({mode}, {orientation}) game at workspace/apps/{game_name}/ "
+        f"(package: {package_name}).\n"
+        f"1. Read skills/godot-mobile/SKILL.md and skills/3d-assets-and-sprites/SKILL.md\n"
+        f"2. Export APK: docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh {game_name} debug\n"
+        f"3. Play Store AAB: docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh {game_name} playstore"
     )
 
 

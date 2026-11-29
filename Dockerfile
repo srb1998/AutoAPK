@@ -1,7 +1,7 @@
 FROM eclipse-temurin:21-jdk-jammy
 
 LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
-      org.opencontainers.image.description="AutoAPK static APK inspection toolkit and MCP server"
+      org.opencontainers.image.description="AutoAPK static APK inspection toolkit, MCP server, and game asset helpers"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     VENV_PATH=/opt/venv \
@@ -35,19 +35,22 @@ RUN curl -fsSL "https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scr
     curl -fsSL "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar" -o /usr/local/bin/apktool.jar && \
     chmod +x /usr/local/bin/apktool /usr/local/bin/apktool.jar
 
-# Install Python static analysis & MCP tools (pin mcp<2 for FastMCP stability)
+# Install Python static analysis, MCP, and lightweight sprite-stacking dependencies
 RUN python3 -m venv ${VENV_PATH} && \
     pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir \
         apkid \
         hermes-dec \
-        "mcp<2"
+        "mcp<2" \
+        pillow \
+        numpy
 
 WORKDIR /work
 
 COPY router /app/router
 COPY mcp /app/mcp
 COPY skills /app/skills
+COPY scripts /app/scripts
 
 ENTRYPOINT []
 CMD ["bash"]

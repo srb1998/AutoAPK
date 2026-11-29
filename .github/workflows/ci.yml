@@ -16,24 +16,42 @@ jobs:
 
       - name: Validate Python scripts syntax
         run: |
-          python3 -m py_compile scripts/doctor.py scripts/setup_dsh.py scripts/audit_icon.py router/inspect_apk.py mcp/server.py
+          python3 -m py_compile scripts/doctor.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/sprite_stack.py scripts/fetch_3d_asset.py scripts/blender_asset.py router/inspect_apk.py mcp/server.py
 
-      - name: Build toolkit and builder images
+      - name: Build core toolkit and builder images
         run: docker compose build
 
       - name: Verify doctor.py reports ready
         run: python3 scripts/doctor.py
 
-      - name: Scaffold, audit icon, and compile offline Android APK
+      - name: Test offline app Play Store build (signed APK + AAB + 16 KB check)
         run: |
           docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_android_app('ci-offline', 'com.autoapk.cioffline'))"
           python3 scripts/audit_icon.py workspace/apps/ci-offline
-          docker compose run --rm builder /app/scripts/build_apk.sh ci-offline
+          docker compose run --rm builder /app/scripts/build_apk.sh ci-offline debug
+          docker compose run --rm builder /app/scripts/build_apk.sh ci-offline playstore
           test -s workspace/output/ci-offline-debug.apk
+          test -s workspace/output/ci-offline-release.apk
+          test -s workspace/output/ci-offline-release.aab
+          python3 scripts/check_16kb.py workspace/output/ci-offline-release.aab
 
-      - name: Scaffold, audit icon, and compile full-stack Android APK
+      - name: Test full-stack app build
         run: |
           docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_fullstack_app('ci-fullstack', 'com.autoapk.cifullstack'))"
           python3 scripts/audit_icon.py workspace/apps/ci-fullstack
-          docker compose run --rm builder /app/scripts/build_apk.sh ci-fullstack
+          docker compose run --rm builder /app/scripts/build_apk.sh ci-fullstack debug
           test -s workspace/output/ci-fullstack-debug.apk
+
+      - name: Test offline Web-Game Wrapper Play Store build + Godot scaffold + Sprite Stacker
+        run: |
+          docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_webgame_app('ci-webgame', 'com.autoapk.ciwebgame', 'portrait'))"
+          python3 scripts/audit_icon.py workspace/apps/ci-webgame
+          docker compose run --rm builder /app/scripts/build_apk.sh ci-webgame playstore
+          test -s workspace/output/ci-webgame-release.apk
+          test -s workspace/output/ci-webgame-release.aab
+          docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_godot_game('ci-godot', 'com.autoapk.cigodot', '2d', 'portrait'))"
+          test -s workspace/apps/ci-godot/project.godot
+          test -s workspace/apps/ci-godot/export_presets.cfg
+          docker compose run --rm toolkit python /app/scripts/sprite_stack.py --demo --out-dir /work/apps/ci-godot/assets/sprites --name demo_car --directions 8
+          test -s workspace/apps/ci-godot/assets/sprites/demo_car.png
+          test -s workspace/apps/ci-godot/assets/sprites/demo_car.json

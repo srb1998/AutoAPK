@@ -1,4 +1,4 @@
-# Never commit APKs, analysis dumps, personal apps, secrets, or build artifacts
+# Never commit APKs, AABs, analysis dumps, personal apps, signing keys, secrets, or build artifacts
 workspace/input/*
 !workspace/input/.gitkeep
 workspace/analysis/*
@@ -7,12 +7,18 @@ workspace/apps/*
 !workspace/apps/.gitkeep
 workspace/output/*
 !workspace/output/.gitkeep
+workspace/keys/*
+!workspace/keys/.gitkeep
 *.apk
+*.aab
 *.apks
 *.xapk
 *.apkm
 *.dex
 *.so
+*.jks
+*.keystore
+*-signing.properties
 
 # Local agent / MCP generated patches
 dsh.patch.yml
