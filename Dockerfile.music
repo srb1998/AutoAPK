@@ -6,8 +6,10 @@ LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
     HF_HOME=/root/.cache/huggingface \
-    TORCH_HOME=/root/.cache/torch
+    TORCH_HOME=/root/.cache/torch \
+    PATH="/opt/ace-step/.venv/bin:${PATH}"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
@@ -16,9 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install ACE-Step 1.5 (MIT-licensed, commercial-safe music generation)
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir "git+https://github.com/ace-step/ACE-Step-1.5.git"
+# Install uv so pyproject.toml [tool.uv.sources] (including nano-vllm) resolves properly
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+# Clone and install ACE-Step 1.5 (MIT-licensed, commercial-safe music generation)
+RUN git clone --depth 1 https://github.com/ace-step/ACE-Step-1.5.git /opt/ace-step && \
+    cd /opt/ace-step && \
+    uv sync --no-dev
 
 WORKDIR /work
 
