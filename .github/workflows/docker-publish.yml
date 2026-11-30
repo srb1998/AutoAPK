@@ -8,6 +8,7 @@ on:
       - "Dockerfile.builder"
       - "Dockerfile.godot"
       - "Dockerfile.blender"
+      - "Dockerfile.music"
       - "router/**"
       - "mcp/**"
       - "skills/**"
@@ -127,3 +128,29 @@ jobs:
             ghcr.io/srb1998/autoapk-blender:${{ github.sha }}
           cache-from: type=gha,scope=blender
           cache-to: type=gha,mode=max,scope=blender
+
+  publish-music:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push music-studio (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.music
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/srb1998/autoapk-music:latest
+            ghcr.io/srb1998/autoapk-music:${{ github.sha }}
+          cache-from: type=gha,scope=music
+          cache-to: type=gha,mode=max,scope=music

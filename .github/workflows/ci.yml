@@ -16,13 +16,18 @@ jobs:
 
       - name: Validate Python scripts syntax
         run: |
-          python3 -m py_compile scripts/doctor.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/sprite_stack.py scripts/fetch_3d_asset.py scripts/blender_asset.py router/inspect_apk.py mcp/server.py
+          python3 -m py_compile scripts/doctor.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/sprite_stack.py scripts/fetch_3d_asset.py scripts/blender_asset.py scripts/compose_bgm.py scripts/fetch_sfx.py scripts/generate_music.py scripts/test_on_device.py router/inspect_apk.py mcp/server.py
 
       - name: Build core toolkit and builder images
         run: docker compose build
 
-      - name: Verify doctor.py reports ready
+      - name: Verify doctor.py reports ready and lists profiles
         run: python3 scripts/doctor.py
+
+      - name: Test Full Audio Studio (FluidSynth MIDI -> OGG soundtrack render)
+        run: |
+          docker compose run --rm toolkit python /app/scripts/compose_bgm.py --preset synthwave --bars 4 --out /work/output/ci-bgm.ogg
+          test -s workspace/output/ci-bgm.ogg
 
       - name: Test offline app Play Store build (signed APK + AAB + 16 KB check)
         run: |

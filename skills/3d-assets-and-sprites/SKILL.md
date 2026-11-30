@@ -1,37 +1,29 @@
-# 3D Assets, Headless Blender & Sprite-Stacking Skill (AutoAPK Phase 2)
+# 3D Assets, Headless Blender & Sprite-Stacking Skill (AutoAPK v3.1)
 
-Use these zero-cost, Dockerized asset pipelines to avoid boxy programmer art while keeping Android APKs lightweight and fast.
+**Golden Rule for 3D Quality:** Never sculpt hero cars, characters, or creatures blindly from raw `bpy` boxes. Download real CC0 / CC-BY-4.0 3D models first, and use headless Blender for **cleanup, scaling, pivot-fixing, decimation, modular props, and `gltfpack` compression**.
 
-## 1. Free CC-BY-4.0 3D Models (`scenario-labs/3d-collection`)
-Search and download real `.glb` models directly from Hugging Face without any paid API key:
+## 1. Free CC0 3D Packs (Kenney.nl — Commercial-Safe, No Attribution Required)
+```bash
+docker compose run --rm toolkit python /app/scripts/fetch_sfx.py get car-kit-3d --out /work/apps/<game>/assets/models
+```
+
+## 2. Free CC-BY-4.0 3D Models (`scenario-labs/3d-collection` on Hugging Face)
 ```bash
 docker compose run --rm toolkit python /app/scripts/fetch_3d_asset.py search "car"
-docker compose run --rm toolkit python /app/scripts/fetch_3d_asset.py download "<repo_path>" --out /work/apps/<game_name>/assets/models
+docker compose run --rm toolkit python /app/scripts/fetch_3d_asset.py download "<repo_path>" --out /work/apps/<game>/assets/models
 ```
-- Automatically writes/updates `ATTRIBUTION.md` for CC-BY-4.0 compliance.
-- Always inspect and decimate downloaded `.glb` files if they exceed mobile triangle budgets.
 
-## 2. Headless Blender Prop Generation & Mesh Cleanup (`--profile games`)
-Use `blender-studio` for stylized low-poly props, modular level kits (walls/tiles on a 2m grid), or optimizing downloaded `.glb`/`.fbx` models:
-- **Optimize an existing model + render a quick CPU Cycles preview:**
-  ```bash
-  docker compose --profile games run --rm blender-studio \
-    blender -b --python /app/scripts/blender_asset.py -- \
-    optimize --input /work/apps/<game>/raw.glb --output /work/apps/<game>/assets/model.glb --max-tris 4000 --preview /work/output/preview.png
-  ```
-- **Run a custom `bpy` procedural prop script:**
-  ```bash
-  docker compose --profile games run --rm blender-studio \
-    blender -b --python /app/scripts/blender_asset.py -- \
-    run --script /work/apps/<game>/gen_prop.py --output /work/apps/<game>/assets/prop.glb --preview /work/output/prop_preview.png
-  ```
-- `blender_asset.py` automatically centers the bottom pivot, applies scale, decimates to `--max-tris`, compresses with **`gltfpack -cc`**, and renders a 512×512 PNG preview.
-- **Note:** Do not use procedural `bpy` scripts to sculpt realistic humans/creatures—download free CC0/CC-BY-4.0 characters instead and clean/decimate them with `optimize`.
+## 3. Headless Blender Mesh Cleanup, Modular Kits & `gltfpack` (`--profile games`)
+Normalize bottom-center pivot, scale to exact meters, decimate to mobile triangle budget (`<= 4000` tris), compress with `gltfpack -cc`, and render a 512×512 CPU Cycles preview:
+```bash
+docker compose --profile games run --rm blender-studio \
+  blender -b --python /app/scripts/blender_asset.py -- \
+  optimize --input /work/apps/<game>/raw.glb --output /work/apps/<game>/assets/models/hero.glb --max-tris 4000 --target-height 1.4 --preview /work/output/hero_preview.png
+```
 
-## 3. Fake-3D Pixel Art (`sprite_stack.py`, inspired by `danielwh2/sprite-stacking`)
-Turn stacked 2D slice PNG layers into crisp 16-direction rotatable fake-3D sprite sheets using zero GPU inside `toolkit`:
+## 4. Fake-3D Pixel Art (`sprite_stack.py`, Zero GPU)
+Turn stacked 2D slice PNG layers into crisp 16-direction rotatable fake-3D sprite sheets inside `toolkit`:
 ```bash
 docker compose run --rm toolkit python /app/scripts/sprite_stack.py \
   --layers-dir /work/apps/<game>/slices --out-dir /work/apps/<game>/assets/sprites --name player_car --directions 16
 ```
-(Pass `--demo` instead of `--layers-dir` to test with a built-in 12-layer retro rally car.)

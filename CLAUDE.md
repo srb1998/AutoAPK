@@ -1,4 +1,4 @@
-# AGENTS.md — Operating Manual for AI Coding Agents (AutoAPK v2)
+# AGENTS.md — Operating Manual for AI Coding Agents (AutoAPK v3.1)
 
 This repository (**AutoAPK**) is an AI-first, Dockerized Android static inspection and full-stack app factory.
 - **No Android Studio required** (headless Android 16 / API 36 SDK + Gradle 8.13 inside `builder`).
@@ -123,3 +123,19 @@ Compiles with the existing `builder` image (no Godot image download needed):
    docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> debug
    docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> playstore
    ```
+
+## Docker Profiles Reference (Auto-Discovered by `scripts/doctor.py`)
+Users never need to memorize `--profile` flags—run `python scripts/doctor.py` to inspect which profiles are installed, and only pull optional profiles when requested:
+
+| Profile | Services | Purpose | Pull Command |
+|---|---|---|---|
+| **Core** *(default)* | `toolkit`, `builder` | APK inspection, Kotlin/Compose & full-stack apps, Offline Web-Game Wrapper, FluidSynth MIDI composer, CC0 SFX/3D fetchers, sprite-stacking | `docker compose pull` |
+| **`games`** *(optional)* | `godot-builder`, `blender-studio` | Native 2D/3D Godot 4 Android APK/AAB exports + headless Blender optimization & `gltfpack` | `docker compose --profile games pull` |
+| **`music`** *(optional)* | `music-studio` | MIT-licensed **ACE-Step 1.5** studio AI music generator (GPU recommended, CPU supported) | `docker compose --profile music pull` |
+
+## Full Audio Studio & Device QA
+- **Audio (`skills/audio-studio/SKILL.md`):** Always bundle real audio in games—use `scripts/fetch_sfx.py` (CC0 SFX packs), `scripts/compose_bgm.py` (FluidSynth MIDI-to-OGG, zero GPU), or `--profile music` `scripts/generate_music.py` (ACE-Step 1.5 studio music).
+- **Automated Device Crash Check (`scripts/test_on_device.py`):** If the user has an Android phone connected via USB or Wireless ADB, verify the compiled APK before handing it off:
+  ```bash
+  python scripts/test_on_device.py workspace/output/<app_name>-debug.apk --package <package_name>
+  ```

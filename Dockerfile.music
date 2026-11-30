@@ -1,0 +1,28 @@
+FROM python:3.11-slim
+
+LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
+      org.opencontainers.image.description="AutoAPK optional Studio AI Music generator (ACE-Step 1.5, MIT-licensed)"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HF_HOME=/root/.cache/huggingface \
+    TORCH_HOME=/root/.cache/torch
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    ffmpeg \
+    libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install ACE-Step 1.5 (MIT-licensed, commercial-safe music generation)
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir "git+https://github.com/ace-step/ACE-Step-1.5.git"
+
+WORKDIR /work
+
+COPY scripts /app/scripts
+
+ENTRYPOINT []
+CMD ["bash"]

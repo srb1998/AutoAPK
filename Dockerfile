@@ -1,12 +1,13 @@
 FROM eclipse-temurin:21-jdk-jammy
 
 LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
-      org.opencontainers.image.description="AutoAPK static APK inspection toolkit, MCP server, and game asset helpers"
+      org.opencontainers.image.description="AutoAPK static APK inspection toolkit, MCP server, and Audio/Sprite Studio helpers"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     VENV_PATH=/opt/venv \
     JADX_VERSION=1.5.1 \
     APKTOOL_VERSION=2.10.0 \
+    SOUNDFONT_PATH=/usr/share/sounds/sf2/FluidR3_GM.sf2 \
     PATH="/opt/venv/bin:/opt/jadx/bin:/usr/local/bin:${PATH}"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -21,6 +22,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     ripgrep \
     android-tools-adb \
+    fluidsynth \
+    fluid-soundfont-gm \
+    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 # Install JADX

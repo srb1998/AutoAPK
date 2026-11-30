@@ -51,6 +51,16 @@ Follow the `next_action` printed by `doctor.py` (`docker compose pull` or `docke
 | **Game Studio (Optional `--profile games`)** | Headless **Godot 4** (`ghcr.io/srb1998/autoapk-godot:latest`) + **Blender** (`ghcr.io/srb1998/autoapk-blender:latest`) + **`gltfpack`** + **WebViewAssetLoader** Web-Game Wrapper + **Sprite-Stacking** + free Hugging Face CC-BY-4.0 `.glb` fetcher. |
 | **AI Doctor & DSH Setup** (`scripts/doctor.py`, `scripts/setup_dsh.py`) | One-call JSON health check for AI agents + automatic DeepSeek Harness MCP patch generator. |
 
+## Docker Profiles (Zero Bloat — Pull Only What You Need)
+
+| Profile | Services | What It Unlocks | Command |
+|---|---|---|---|
+| **Core** *(default)* | `toolkit`, `builder` | APK inspection, Kotlin/Compose & full-stack apps, Offline Web-Game Wrapper, FluidSynth MIDI music, CC0 SFX/3D fetchers, sprite-stacking | `docker compose pull` |
+| **`games`** *(optional)* | `godot-builder`, `blender-studio` | Native 2D/3D Godot 4 Android exporter + headless Blender mesh optimizer + `gltfpack` | `docker compose --profile games pull` |
+| **`music`** *(optional)* | `music-studio` | Studio AI Music Generator (**ACE-Step 1.5**, MIT-licensed) | `docker compose --profile music pull` |
+
+Run `python scripts/doctor.py` (or `docker compose config --profiles`) anytime to see installed profiles and status.
+
 ## Workspace Layout
 
 Every generated file stays neatly organised on your disk (and gitignored from AutoAPK):

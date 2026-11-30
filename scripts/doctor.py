@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Deterministic environment health-check for AutoAPK.
+Deterministic environment health-check and Docker profile discovery for AutoAPK.
 Designed for AI coding agents (DeepSeek Harness, Claude Code, OpenCode, etc.)
-to inspect Docker readiness, pre-built images, and workspace state in one call.
+to inspect Docker readiness, available profiles (core, games, music), and workspace state in one call.
 """
 
 import json
@@ -14,14 +14,35 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO_ROOT / "workspace"
 SUPPORTED_EXTS = {".apk", ".apks", ".xapk", ".apkm"}
-REQUIRED_IMAGES = [
-    "ghcr.io/srb1998/autoapk-toolkit:latest",
-    "ghcr.io/srb1998/autoapk-builder:latest",
-]
-OPTIONAL_GAME_IMAGES = [
-    "ghcr.io/srb1998/autoapk-godot:latest",
-    "ghcr.io/srb1998/autoapk-blender:latest",
-]
+
+PROFILE_SPECS = {
+    "core": {
+        "required": True,
+        "description": "APK inspection, Kotlin/Compose apps, FastAPI+Postgres full-stack, offline Web-Game Wrapper, FluidSynth MIDI audio, CC0 SFX/3D fetchers, sprite-stacking",
+        "images": [
+            "ghcr.io/srb1998/autoapk-toolkit:latest",
+            "ghcr.io/srb1998/autoapk-builder:latest",
+        ],
+        "pull_cmd": "docker compose pull",
+    },
+    "games": {
+        "required": False,
+        "description": "Headless Godot 4 native 2D/3D Android exporter + Headless Blender 3D mesh optimizer + gltfpack",
+        "images": [
+            "ghcr.io/srb1998/autoapk-godot:latest",
+            "ghcr.io/srb1998/autoapk-blender:latest",
+        ],
+        "pull_cmd": "docker compose --profile games pull",
+    },
+    "music": {
+        "required": False,
+        "description": "Studio AI Music Generator (ACE-Step 1.5, MIT-licensed) for original game soundtracks",
+        "images": [
+            "ghcr.io/srb1998/autoapk-music:latest",
+        ],
+        "pull_cmd": "docker compose --profile music pull",
+    },
+}
 
 
 def run_check(cmd: list[str], timeout: int = 15) -> tuple[bool, str]:
@@ -49,19 +70,28 @@ def main() -> int:
     docker_running = False
     compose_ok = False
     compose_version = ""
-    images_present: dict[str, bool] = {img: False for img in REQUIRED_IMAGES}
-    optional_game_images_present: dict[str, bool] = {img: False for img in OPTIONAL_GAME_IMAGES}
+
+    profiles_report: dict[str, dict] = {}
+    for name, spec in PROFILE_SPECS.items():
+        profiles_report[name] = {
+            "required": spec["required"],
+            "description": spec["description"],
+            "pull_cmd": spec["pull_cmd"],
+            "images_present": {img: False for img in spec["images"]},
+            "installed": False,
+        }
 
     if docker_installed:
         docker_running, _ = run_check(["docker", "info", "--format", "{{.ServerVersion}}"])
         compose_ok, compose_version = run_check(["docker", "compose", "version", "--short"])
         if docker_running:
-            for img in REQUIRED_IMAGES:
-                ok, _ = run_check(["docker", "image", "inspect", img])
-                images_present[img] = ok
-            for img in OPTIONAL_GAME_IMAGES:
-                ok, _ = run_check(["docker", "image", "inspect", img])
-                optional_game_images_present[img] = ok
+            for name, entry in profiles_report.items():
+                for img in entry["images_present"]:
+                    ok, _ = run_check(["docker", "image", "inspect", img])
+                    entry["images_present"][img] = ok
+                entry["installed"] = all(entry["images_present"].values())
+
+    core_ready = profiles_report["core"]["installed"]
 
     input_apks = sorted(
         p.name
@@ -97,7 +127,7 @@ def main() -> int:
         next_action = (
             "Ask the user to open Docker Desktop and wait until the engine is running, then reply 'done'."
         )
-    elif not all(images_present.values()):
+    elif not core_ready:
         status = "needs_images"
         next_action = (
             f'Run: docker compose -f "{compose_path}" pull '
@@ -130,8 +160,7 @@ def main() -> int:
         "docker_running": docker_running,
         "docker_compose_ok": compose_ok,
         "docker_compose_version": compose_version,
-        "images_present": images_present,
-        "optional_game_images_present": optional_game_images_present,
+        "profiles": profiles_report,
         "input_apks": input_apks,
         "existing_apps": existing_apps,
         "output_apks": output_apks,
