@@ -10,7 +10,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     SOUNDFONT_PATH=/usr/share/sounds/sf2/FluidR3_GM.sf2 \
     PATH="/opt/venv/bin:/opt/jadx/bin:/usr/local/bin:${PATH}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get -o Acquire::Retries=5 update && \
+    apt-get -o Acquire::Retries=5 install -y --no-install-recommends --fix-missing \
     python3 \
     python3-pip \
     python3-venv \
@@ -21,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     file \
     jq \
     ripgrep \
-    android-tools-adb \
+    adb \
     fluidsynth \
     fluid-soundfont-gm \
     ffmpeg \
