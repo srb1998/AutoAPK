@@ -1,4 +1,4 @@
-# AGENTS.md — Operating Manual for AI Coding Agents (AutoAPK v3.1)
+# AGENTS.md — Operating Manual for AI Coding Agents (AutoAPK v3.3)
 
 This repository (**AutoAPK**) is an AI-first, Dockerized Android static inspection and full-stack app factory.
 - **No Android Studio required** (headless Android 16 / API 36 SDK + Gradle 8.13 inside `builder`).
@@ -123,6 +123,32 @@ Compiles with the existing `builder` image (no Godot image download needed):
    docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> debug
    docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> playstore
    ```
+
+
+## Quality-First Auto-Routing (Zero Manual Profile Selection)
+Never make the user memorize `--profile games`, `--profile music`, or engine names. Always inspect `recommended_routing` from `python scripts/doctor.py` and pick the highest-quality installed tool automatically:
+- **9:16 Arcade / Hyper-Casual / Three.js Web Games:**
+  - If `recommended_routing.web_game` is `opengame_studio_mcp` or `opengame_studio_local`: use **Full OpenGame Studio** (its playtested templates + automated logic/playtest checks) first, then wrap the verified web build offline via `scaffold_webgame_app`.
+  - Otherwise (`opengame_template_remix`): shallow-clone `https://github.com/nexu-io/opengame` (skipping Git LFS), remix a proven 9:16 template from `templates/games/`, and wrap it via `scaffold_webgame_app`.
+- **Native 2D / 3D Mobile Games:** Use **Godot 4 (`--profile games`)** + CC0/CC-BY-4.0 3D models (`fetch_sfx.py` / `fetch_3d_asset.py`) + headless Blender/`gltfpack` optimization. Pull `godot-builder` automatically on demand if not yet present.
+- **Game Music (BGM):** Follow `recommended_routing.music_engine` in `skills/audio-studio/SKILL.md`: use **ACE-Step 1.5 (`--profile music`)** automatically whenever `profiles.music.installed` is `true` (adding `--gpus all` if `gpu.available` is `true`); otherwise default to **FluidSynth (`compose_bgm.py`)** without blocking the user.
+- **Sound Effects (SFX):** Always pull mastered **CC0 SFX packs** via `scripts/fetch_sfx.py`—never ship raw `numpy` beeps.
+
+
+## Automated OpenGame Studio & Universal MCP Setup (Any Coding Agent)
+Users should **never** have to paste manual setup instructions or edit MCP JSON/YAML files themselves. Whenever a user says *"enable OpenGame Studio"*, *"set up MCP"*, or wants full OpenGame playtesting:
+1. **Install & build OpenGame Studio automatically:**
+   ```bash
+   python scripts/setup_opengame.py
+   ```
+   - Checks Node.js `>= 22.18.0` (if older/missing, returns the exact OS upgrade command).
+   - Clones `https://github.com/nexu-io/opengame.git` into `../opengame`, runs `npm ci` and `npm run build:studio`, and automatically calls `scripts/setup_mcp.py`.
+2. **Generate universal MCP configs anytime:**
+   ```bash
+   python scripts/setup_mcp.py
+   ```
+   - Automatically writes **`.mcp.json`** (standard MCP JSON for **Claude Code, Cursor, Windsurf, OpenCode, Cline**, etc.) and **`dsh.patch.yml`** (for **DeepSeek Harness**), wiring both `autoapk` and `opengame` (when installed).
+3. **Host OpenGame Studio when running playtests:** Start `npm start` inside `../opengame` (or read `start_studio_cmd` returned by `setup_opengame.py`), and remind the user to reload their agent once if MCP tools need a fresh session to load.
 
 ## Docker Profiles Reference (Auto-Discovered by `scripts/doctor.py`)
 Users never need to memorize `--profile` flags—run `python scripts/doctor.py` to inspect which profiles are installed, and only pull optional profiles when requested:

@@ -16,13 +16,17 @@ jobs:
 
       - name: Validate Python scripts syntax
         run: |
-          python3 -m py_compile scripts/doctor.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/sprite_stack.py scripts/fetch_3d_asset.py scripts/blender_asset.py scripts/compose_bgm.py scripts/fetch_sfx.py scripts/generate_music.py scripts/test_on_device.py router/inspect_apk.py mcp/server.py
+          python3 -m py_compile scripts/doctor.py scripts/setup_mcp.py scripts/setup_opengame.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/sprite_stack.py scripts/fetch_3d_asset.py scripts/blender_asset.py scripts/compose_bgm.py scripts/fetch_sfx.py scripts/generate_music.py scripts/test_on_device.py router/inspect_apk.py mcp/server.py
 
       - name: Build core toolkit and builder images
         run: docker compose build
 
-      - name: Verify doctor.py reports ready and lists profiles
-        run: python3 scripts/doctor.py
+      - name: Verify doctor.py and universal setup_mcp.py
+        run: |
+          python3 scripts/setup_mcp.py
+          test -s .mcp.json
+          test -s dsh.patch.yml
+          python3 scripts/doctor.py
 
       - name: Test Full Audio Studio (FluidSynth MIDI -> OGG soundtrack render)
         run: |

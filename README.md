@@ -49,7 +49,7 @@ Follow the `next_action` printed by `doctor.py` (`docker compose pull` or `docke
 | **Pre-Bundled Motion & Haptics Kit** (`UiFeedback.kt`) | Auto-scaffolded into every app: `bouncyClick` spring physics, `AppHaptics` (API-safe native haptics), `material-icons-extended`, `lottie-compose`, `core-splashscreen`, and Adaptive Icons. |
 | **Full-Stack Scaffolder** (`scaffold_fullstack_app`) | Generates a deploy-ready **Kotlin/Compose** client + **FastAPI + PostgreSQL 18** Docker backend + `SPEC.md` under `workspace/apps/<app>/`. |
 | **Game Studio (Optional `--profile games`)** | Headless **Godot 4** (`ghcr.io/srb1998/autoapk-godot:latest`) + **Blender** (`ghcr.io/srb1998/autoapk-blender:latest`) + **`gltfpack`** + **WebViewAssetLoader** Web-Game Wrapper + **Sprite-Stacking** + free Hugging Face CC-BY-4.0 `.glb` fetcher. |
-| **AI Doctor & DSH Setup** (`scripts/doctor.py`, `scripts/setup_dsh.py`) | One-call JSON health check for AI agents + automatic DeepSeek Harness MCP patch generator. |
+| **AI Doctor & Universal MCP Setup** (`scripts/doctor.py`, `scripts/setup_mcp.py`, `scripts/setup_opengame.py`) | One-call JSON health check + Quality-First Auto-Routing + automatic `.mcp.json` (Claude Code, Cursor, Windsurf, OpenCode, Cline) and `dsh.patch.yml` (DeepSeek Harness) setup. |
 
 ## Docker Profiles (Zero Bloat — Pull Only What You Need)
 
@@ -84,11 +84,16 @@ docker compose run --rm builder /app/scripts/build_apk.sh <app_name> playstore
 
 Outputs land in `workspace/output/<app_name>-release.apk` and `workspace/output/<app_name>-release.aab`.
 
-## Optional: Enable Native MCP Tools in DeepSeek Harness (`dsh`)
+## Automatic MCP & OpenGame Studio Setup (Works With Any Coding Agent)
+
+AutoAPK works out of the box with **Claude Code, Cursor, Windsurf, OpenCode, Cline, Codex, and DeepSeek Harness (`dsh`)**. Just ask your agent *"set up MCP"* or *"enable OpenGame Studio"*, or run:
 
 ```bash
-python scripts/setup_dsh.py
-dsh web --patch dsh.patch.yml
+# Generate .mcp.json (all standard MCP agents) + dsh.patch.yml (DeepSeek Harness)
+python scripts/setup_mcp.py
+
+# Optional: Install Full OpenGame Studio + auto-wire its MCP server alongside AutoAPK
+python scripts/setup_opengame.py
 ```
 
 ## Zero-Trace Cleanup

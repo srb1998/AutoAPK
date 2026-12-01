@@ -1,6 +1,6 @@
 # AutoAPK — Automated AI Agent Bootstrap
 
-**Instructions for AI Coding Agents (DeepSeek Harness `dsh`, Claude Code, OpenCode, Cursor, Windsurf):**
+**Instructions for ANY AI Coding Agent (Claude Code, DeepSeek Harness, Cursor, Windsurf, OpenCode, Cline, Codex, etc.):**
 Follow these steps **in order** to set up AutoAPK on the user's machine with zero manual terminal work from the user.
 
 ## Step 1: Check Docker First
@@ -34,14 +34,21 @@ Inspect the JSON output:
      ```
   3. Re-run `python "<AUTOAPK_DIR>/scripts/doctor.py"` and confirm `"status": "ready"`.
 
-## Step 4: Optional DeepSeek Harness MCP Setup
-Do **not** force MCP setup unless the user asks for MCP tools. If they want MCP in `dsh`, run:
+## Step 4: Automatic Universal MCP Configuration
+Generate local MCP configs (`.mcp.json` for Claude Code / Cursor / Windsurf / OpenCode / Cline + `dsh.patch.yml` for DeepSeek Harness) in one command:
 ```bash
-python "<AUTOAPK_DIR>/scripts/setup_dsh.py"
+python "<AUTOAPK_DIR>/scripts/setup_mcp.py"
 ```
-and show them the generated `dsh web --patch ...` command.
+(Do **not** ask the user to edit JSON/YAML manually. Only mention reloading/restarting their agent if they want native MCP tools active right away.)
 
-## Step 5: Hand Off to `AGENTS.md` and Greet the User
+## Step 5: Optional Full OpenGame Studio Auto-Setup (Only When Needed)
+If the user asks to enable **Full OpenGame Studio** (or wants full automated playtesting for 9:16 web games), run:
+```bash
+python "<AUTOAPK_DIR>/scripts/setup_opengame.py"
+```
+This checks Node.js >= 22.18, clones and builds OpenGame Studio next to AutoAPK, and updates `.mcp.json` and `dsh.patch.yml` automatically.
+
+## Step 6: Hand Off to `AGENTS.md` and Greet the User
 Read `<AUTOAPK_DIR>/AGENTS.md` in full, then immediately respond to the user with a concise, friendly status message:
 - Confirm **AutoAPK is ready** at `<AUTOAPK_DIR>` (no Android Studio or root needed).
 - If `input_apks` in `doctor.py` is non-empty, list the APK(s) found and ask if they want to inspect one right now.

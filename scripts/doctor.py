@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
-Deterministic environment health-check and Docker profile discovery for AutoAPK.
+Deterministic environment health-check, Docker profile discovery, and Quality-First
+Auto-Routing for AutoAPK.
 Designed for AI coding agents (DeepSeek Harness, Claude Code, OpenCode, etc.)
-to inspect Docker readiness, available profiles (core, games, music), and workspace state in one call.
+to inspect Docker readiness, available profiles (core, games, music), GPU support,
+local OpenGame Studio availability, and workspace state in one call.
 """
 
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -62,6 +65,47 @@ def run_check(cmd: list[str], timeout: int = 15) -> tuple[bool, str]:
         return False, "timeout"
 
 
+def detect_gpu() -> dict:
+    if shutil.which("nvidia-smi") is None:
+        return {"available": False, "vendor": None, "name": None}
+    ok, out = run_check(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=10)
+    if ok and out:
+        return {"available": True, "vendor": "nvidia", "name": out.splitlines()[0].strip()}
+    return {"available": False, "vendor": None, "name": None}
+
+
+def detect_opengame() -> dict:
+    candidates: list[Path] = []
+    env_dir = os.environ.get("OPENGAME_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.extend([
+        REPO_ROOT / "opengame",
+        REPO_ROOT.parent / "opengame",
+        Path.home() / "opengame",
+    ])
+    found_dir = None
+    for cand in candidates:
+        if (cand / "package.json").is_file() and (cand / "templates").is_dir():
+            found_dir = str(cand.resolve())
+            break
+
+    node_ok, node_ver = run_check(["node", "--version"], timeout=10)
+    mcp_configured = False
+    for cfg_name in (".mcp.json", "dsh.patch.yml"):
+        cfg_file = REPO_ROOT / cfg_name
+        if cfg_file.is_file() and "opengame" in cfg_file.read_text(encoding="utf-8", errors="ignore").lower():
+            mcp_configured = True
+            break
+
+    return {
+        "installed": found_dir is not None,
+        "path": found_dir,
+        "node_version": node_ver if node_ok else None,
+        "mcp_configured": mcp_configured,
+    }
+
+
 def main() -> int:
     for sub in ("input", "analysis", "apps", "output", "keys"):
         (WORKSPACE / sub).mkdir(parents=True, exist_ok=True)
@@ -91,7 +135,30 @@ def main() -> int:
                     entry["images_present"][img] = ok
                 entry["installed"] = all(entry["images_present"].values())
 
+    gpu = detect_gpu()
+    opengame = detect_opengame()
     core_ready = profiles_report["core"]["installed"]
+    music_installed = profiles_report["music"]["installed"]
+    games_installed = profiles_report["games"]["installed"]
+
+    recommended_routing = {
+        "web_game": (
+            "opengame_studio_mcp"
+            if opengame["installed"] and opengame["mcp_configured"]
+            else ("opengame_studio_local" if opengame["installed"] else "opengame_template_remix")
+        ),
+        "native_game": "godot4_profile_games" if games_installed else "pull_games_profile_on_demand",
+        "music_engine": (
+            "acestep_music_profile_gpu"
+            if (music_installed and gpu["available"])
+            else (
+                "acestep_music_profile_cpu"
+                if music_installed
+                else ("offer_music_profile_once_gpu" if gpu["available"] else "fluidsynth_toolkit")
+            )
+        ),
+        "sfx_engine": "cc0_kenney_packs",
+    }
 
     input_apks = sorted(
         p.name
@@ -160,7 +227,14 @@ def main() -> int:
         "docker_running": docker_running,
         "docker_compose_ok": compose_ok,
         "docker_compose_version": compose_version,
+        "gpu": gpu,
+        "opengame": opengame,
         "profiles": profiles_report,
+        "recommended_routing": recommended_routing,
+        "automation_scripts": {
+            "setup_mcp": "python scripts/setup_mcp.py",
+            "setup_opengame": "python scripts/setup_opengame.py",
+        },
         "input_apks": input_apks,
         "existing_apps": existing_apps,
         "output_apks": output_apks,
