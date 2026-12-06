@@ -2,7 +2,7 @@
 """
 Automated Android device QA & crash-check loop for AutoAPK.
 Installs an APK over USB or Wireless ADB, launches it, monitors logcat for fatal crashes
-(Java/Kotlin AndroidRuntime, Godot errors, native SIGSEGV/SIGABRT), and captures a live
+(Java/Kotlin AndroidRuntime, native SIGSEGV/SIGABRT crashes), and captures a live
 screenshot into workspace/output/<app>-preview.png.
 """
 

@@ -1,7 +1,7 @@
 FROM eclipse-temurin:21-jdk-jammy
 
 LABEL org.opencontainers.image.source="https://github.com/srb1998/AutoAPK" \
-      org.opencontainers.image.description="AutoAPK static APK inspection toolkit, MCP server, and Audio/Sprite Studio helpers"
+      org.opencontainers.image.description="AutoAPK static APK inspection toolkit and MCP server"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     VENV_PATH=/opt/venv \
@@ -40,7 +40,7 @@ RUN curl -fsSL "https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scr
     curl -fsSL "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar" -o /usr/local/bin/apktool.jar && \
     chmod +x /usr/local/bin/apktool /usr/local/bin/apktool.jar
 
-# Install Python static analysis, MCP, and lightweight sprite-stacking dependencies
+# Install Python static analysis and MCP dependencies
 RUN python3 -m venv ${VENV_PATH} && \
     pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir \

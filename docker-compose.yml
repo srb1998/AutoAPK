@@ -1,5 +1,5 @@
 services:
-  # CORE (default): Static APK inspection, MCP server, FluidSynth MIDI composer, CC0 SFX/3D fetchers, sprite-stacking
+  # CORE: Static APK inspection, MCP server, icon audit and 16 KB page-size verification
   toolkit:
     image: ghcr.io/srb1998/autoapk-toolkit:latest
     build:
@@ -15,7 +15,7 @@ services:
     stdin_open: true
     tty: true
 
-  # CORE (default): Headless Android 16 (API 36) SDK + Gradle 8.13 compiler (Kotlin/Compose & Offline Web-Game Wrapper)
+  # CORE: Headless Android 16 (API 36) SDK + Gradle 8.13 compiler (Kotlin/Compose apps)
   # Pinned to linux/amd64 because Android SDK Linux build-tools (aapt2) ship x86_64 binaries
   builder:
     image: ghcr.io/srb1998/autoapk-builder:latest
@@ -31,53 +31,5 @@ services:
     stdin_open: true
     tty: true
 
-  # OPTIONAL (--profile games): Headless Godot 4 Android APK/AAB exporter + gltfpack
-  godot-builder:
-    image: ghcr.io/srb1998/autoapk-godot:latest
-    platform: linux/amd64
-    profiles: ["games"]
-    build:
-      context: .
-      dockerfile: Dockerfile.godot
-    volumes:
-      - ./workspace:/work
-      - ./scripts:/app/scripts:ro
-      - godot-gradle-cache:/root/.gradle
-    working_dir: /work
-    stdin_open: true
-    tty: true
-
-  # OPTIONAL (--profile games): Headless Blender 3D prop/kit builder, mesh optimizer & gltfpack compressor
-  blender-studio:
-    image: ghcr.io/srb1998/autoapk-blender:latest
-    profiles: ["games"]
-    build:
-      context: .
-      dockerfile: Dockerfile.blender
-    volumes:
-      - ./workspace:/work
-      - ./scripts:/app/scripts:ro
-    working_dir: /work
-    stdin_open: true
-    tty: true
-
-  # OPTIONAL (--profile music): Studio AI Music Generator (ACE-Step 1.5, MIT-licensed)
-  # Pass GPU when available: docker compose --profile music run --rm --gpus all music-studio ...
-  music-studio:
-    image: ghcr.io/srb1998/autoapk-music:latest
-    profiles: ["music"]
-    build:
-      context: .
-      dockerfile: Dockerfile.music
-    volumes:
-      - ./workspace:/work
-      - ./scripts:/app/scripts:ro
-      - music-models-cache:/root/.cache/huggingface
-    working_dir: /work
-    stdin_open: true
-    tty: true
-
 volumes:
   gradle-cache:
-  godot-gradle-cache:
-  music-models-cache:

@@ -9,6 +9,7 @@ workspace/output/*
 !workspace/output/.gitkeep
 workspace/keys/*
 !workspace/keys/.gitkeep
+workspace/.cache/
 *.apk
 *.aab
 *.apks

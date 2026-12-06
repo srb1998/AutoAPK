@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """
-Deterministic environment health-check, Docker profile discovery, and Quality-First
-Auto-Routing for AutoAPK.
+Deterministic environment health-check and Docker readiness report for AutoAPK.
 Designed for AI coding agents (DeepSeek Harness, Claude Code, OpenCode, etc.)
-to inspect Docker readiness, available profiles (core, games, music), GPU support,
-local OpenGame Studio availability, and workspace state in one call.
+to inspect Docker readiness, installed core images, and workspace state in one call.
 """
 
 import json
-import os
 import platform
 import shutil
 import subprocess
@@ -21,29 +18,12 @@ SUPPORTED_EXTS = {".apk", ".apks", ".xapk", ".apkm"}
 PROFILE_SPECS = {
     "core": {
         "required": True,
-        "description": "APK inspection, Kotlin/Compose apps, FastAPI+Postgres full-stack, offline Web-Game Wrapper, FluidSynth MIDI audio, CC0 SFX/3D fetchers, sprite-stacking",
+        "description": "APK inspection, Kotlin/Compose apps, FastAPI+Postgres full-stack apps, offline Web-Game Wrapper",
         "images": [
             "ghcr.io/srb1998/autoapk-toolkit:latest",
             "ghcr.io/srb1998/autoapk-builder:latest",
         ],
         "pull_cmd": "docker compose pull",
-    },
-    "games": {
-        "required": False,
-        "description": "Headless Godot 4 native 2D/3D Android exporter + Headless Blender 3D mesh optimizer + gltfpack",
-        "images": [
-            "ghcr.io/srb1998/autoapk-godot:latest",
-            "ghcr.io/srb1998/autoapk-blender:latest",
-        ],
-        "pull_cmd": "docker compose --profile games pull",
-    },
-    "music": {
-        "required": False,
-        "description": "Studio AI Music Generator (ACE-Step 1.5, MIT-licensed) for original game soundtracks",
-        "images": [
-            "ghcr.io/srb1998/autoapk-music:latest",
-        ],
-        "pull_cmd": "docker compose --profile music pull",
     },
 }
 
@@ -63,47 +43,6 @@ def run_check(cmd: list[str], timeout: int = 15) -> tuple[bool, str]:
         return False, "not found"
     except subprocess.TimeoutExpired:
         return False, "timeout"
-
-
-def detect_gpu() -> dict:
-    if shutil.which("nvidia-smi") is None:
-        return {"available": False, "vendor": None, "name": None}
-    ok, out = run_check(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=10)
-    if ok and out:
-        return {"available": True, "vendor": "nvidia", "name": out.splitlines()[0].strip()}
-    return {"available": False, "vendor": None, "name": None}
-
-
-def detect_opengame() -> dict:
-    candidates: list[Path] = []
-    env_dir = os.environ.get("OPENGAME_DIR")
-    if env_dir:
-        candidates.append(Path(env_dir))
-    candidates.extend([
-        REPO_ROOT / "opengame",
-        REPO_ROOT.parent / "opengame",
-        Path.home() / "opengame",
-    ])
-    found_dir = None
-    for cand in candidates:
-        if (cand / "package.json").is_file() and (cand / "templates").is_dir():
-            found_dir = str(cand.resolve())
-            break
-
-    node_ok, node_ver = run_check(["node", "--version"], timeout=10)
-    mcp_configured = False
-    for cfg_name in (".mcp.json", "dsh.patch.yml"):
-        cfg_file = REPO_ROOT / cfg_name
-        if cfg_file.is_file() and "opengame" in cfg_file.read_text(encoding="utf-8", errors="ignore").lower():
-            mcp_configured = True
-            break
-
-    return {
-        "installed": found_dir is not None,
-        "path": found_dir,
-        "node_version": node_ver if node_ok else None,
-        "mcp_configured": mcp_configured,
-    }
 
 
 def main() -> int:
@@ -135,30 +74,7 @@ def main() -> int:
                     entry["images_present"][img] = ok
                 entry["installed"] = all(entry["images_present"].values())
 
-    gpu = detect_gpu()
-    opengame = detect_opengame()
     core_ready = profiles_report["core"]["installed"]
-    music_installed = profiles_report["music"]["installed"]
-    games_installed = profiles_report["games"]["installed"]
-
-    recommended_routing = {
-        "web_game": (
-            "opengame_studio_mcp"
-            if opengame["installed"] and opengame["mcp_configured"]
-            else ("opengame_studio_local" if opengame["installed"] else "opengame_template_remix")
-        ),
-        "native_game": "godot4_profile_games" if games_installed else "pull_games_profile_on_demand",
-        "music_engine": (
-            "acestep_music_profile_gpu"
-            if (music_installed and gpu["available"])
-            else (
-                "acestep_music_profile_cpu"
-                if music_installed
-                else ("offer_music_profile_once_gpu" if gpu["available"] else "fluidsynth_toolkit")
-            )
-        ),
-        "sfx_engine": "cc0_kenney_packs",
-    }
 
     input_apks = sorted(
         p.name
@@ -210,11 +126,10 @@ def main() -> int:
             )
         else:
             next_action = (
-                "AutoAPK is ready! Present the 4-option interactive menu: "
+                "AutoAPK is ready! Present the 3-option interactive menu: "
                 "(1) Inspect an App (upload .apk/.apks/.xapk/.apkm, share a file path, or paste a URL), "
-                "(2) Build an Offline Android App, "
-                "(3) Build a Full-Stack App (Android + FastAPI + PostgreSQL 18), or "
-                "(4) Build an Android Game (Native Godot 4 2D/3D or Fast Offline Web-Game Wrapper)."
+                "(2) Build an Offline Android App, or "
+                "(3) Build a Full-Stack App (Android + FastAPI + PostgreSQL 18)."
             )
 
     result = {
@@ -227,13 +142,9 @@ def main() -> int:
         "docker_running": docker_running,
         "docker_compose_ok": compose_ok,
         "docker_compose_version": compose_version,
-        "gpu": gpu,
-        "opengame": opengame,
         "profiles": profiles_report,
-        "recommended_routing": recommended_routing,
         "automation_scripts": {
             "setup_mcp": "python scripts/setup_mcp.py",
-            "setup_opengame": "python scripts/setup_opengame.py",
         },
         "input_apks": input_apks,
         "existing_apps": existing_apps,

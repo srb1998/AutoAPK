@@ -22,7 +22,6 @@ Your agent will automatically clone AutoAPK, verify Docker, pull pre-built conta
 1. **Inspect an App** — upload an `.apk`/`.apks`/`.xapk`/`.apkm`, share a local path, or paste a direct/F-Droid/Play Store URL.
 2. **Build an Offline Android App** — with Material 3 Expressive UI/UX, spring motion, Android haptics, custom Adaptive Vector Logo, and Splash Screen.
 3. **Build a Full-Stack App** — Kotlin/Compose client + self-hosted **FastAPI + PostgreSQL 18** backend.
-4. **Build an Android Game** — Native **Godot 4** 2D/3D game (`--profile games`) or a **Fast Offline Web-Game Wrapper** (OpenGame / Three.js + native Android haptics).
 
 ---
 
@@ -48,18 +47,17 @@ Follow the `next_action` printed by `doctor.py` (`docker compose pull` or `docke
 | **Android Craft & Logo Skills** (`skills/`) | Anti-slop UI/UX rules (`android-ui-craft`), Adaptive Vector Icon rules (`logo-design`), plus `scripts/audit_icon.py`. |
 | **Pre-Bundled Motion & Haptics Kit** (`UiFeedback.kt`) | Auto-scaffolded into every app: `bouncyClick` spring physics, `AppHaptics` (API-safe native haptics), `material-icons-extended`, `lottie-compose`, `core-splashscreen`, and Adaptive Icons. |
 | **Full-Stack Scaffolder** (`scaffold_fullstack_app`) | Generates a deploy-ready **Kotlin/Compose** client + **FastAPI + PostgreSQL 18** Docker backend + `SPEC.md` under `workspace/apps/<app>/`. |
-| **Game Studio (Optional `--profile games`)** | Headless **Godot 4** (`ghcr.io/srb1998/autoapk-godot:latest`) + **Blender** (`ghcr.io/srb1998/autoapk-blender:latest`) + **`gltfpack`** + **WebViewAssetLoader** Web-Game Wrapper + **Sprite-Stacking** + free Hugging Face CC-BY-4.0 `.glb` fetcher. |
-| **AI Doctor & Universal MCP Setup** (`scripts/doctor.py`, `scripts/setup_mcp.py`, `scripts/setup_opengame.py`) | One-call JSON health check + Quality-First Auto-Routing + automatic `.mcp.json` (Claude Code, Cursor, Windsurf, OpenCode, Cline) and `dsh.patch.yml` (DeepSeek Harness) setup. |
+| **Offline Web-Game Wrapper** (`scaffold_webgame_app`) | Generates an offline Android WebView wrapper (local assets, `AndroidHaptics` JS bridge, Play Store R8/AAB support) for 9:16 HTML5 builds. |
+| **AI Doctor & Universal MCP Setup** (`scripts/doctor.py`, `scripts/setup_mcp.py`) | One-call JSON health check + automatic `.mcp.json` (Claude Code, Cursor, Windsurf, OpenCode, Cline) and `dsh.patch.yml` (DeepSeek Harness) setup. |
 
-## Docker Profiles (Zero Bloat — Pull Only What You Need)
+## Docker Services (Core Only)
 
-| Profile | Services | What It Unlocks | Command |
-|---|---|---|---|
-| **Core** *(default)* | `toolkit`, `builder` | APK inspection, Kotlin/Compose & full-stack apps, Offline Web-Game Wrapper, FluidSynth MIDI music, CC0 SFX/3D fetchers, sprite-stacking | `docker compose pull` |
-| **`games`** *(optional)* | `godot-builder`, `blender-studio` | Native 2D/3D Godot 4 Android exporter + headless Blender mesh optimizer + `gltfpack` | `docker compose --profile games pull` |
-| **`music`** *(optional)* | `music-studio` | Studio AI Music Generator (**ACE-Step 1.5**, MIT-licensed) | `docker compose --profile music pull` |
+| Service | What It Unlocks | Command |
+|---|---|---|
+| `toolkit` | APK inspection, analysis, MCP server, icon audit, 16 KB page-size check | `docker compose pull` |
+| `builder` | Kotlin/Compose APK, signed release, and Play Store `.aab` builds | `docker compose pull` |
 
-Run `python scripts/doctor.py` (or `docker compose config --profiles`) anytime to see installed profiles and status.
+Run `python scripts/doctor.py` anytime to see installed images and status.
 
 ## Workspace Layout
 
@@ -84,16 +82,13 @@ docker compose run --rm builder /app/scripts/build_apk.sh <app_name> playstore
 
 Outputs land in `workspace/output/<app_name>-release.apk` and `workspace/output/<app_name>-release.aab`.
 
-## Automatic MCP & OpenGame Studio Setup (Works With Any Coding Agent)
+## Automatic MCP Setup (Works With Any Coding Agent)
 
-AutoAPK works out of the box with **Claude Code, Cursor, Windsurf, OpenCode, Cline, Codex, and DeepSeek Harness (`dsh`)**. Just ask your agent *"set up MCP"* or *"enable OpenGame Studio"*, or run:
+AutoAPK works out of the box with **Claude Code, Cursor, Windsurf, OpenCode, Cline, Codex, and DeepSeek Harness (`dsh`)**. Just ask your agent *"set up MCP"*, or run:
 
 ```bash
 # Generate .mcp.json (all standard MCP agents) + dsh.patch.yml (DeepSeek Harness)
 python scripts/setup_mcp.py
-
-# Optional: Install Full OpenGame Studio + auto-wire its MCP server alongside AutoAPK
-python scripts/setup_opengame.py
 ```
 
 ## Zero-Trace Cleanup

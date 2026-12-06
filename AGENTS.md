@@ -13,11 +13,10 @@ Whenever a user starts a new session with a greeting or setup request (`hi`, `st
    - If `"needs_images"`, run `docker compose pull` (fallback: `docker compose build`) and re-run `scripts/doctor.py`.
    - Once `"status": "ready"`:
      - If `input_apks` is non-empty, ask if they want to inspect the detected APK(s).
-     - Otherwise, present the 4-option menu:
+     - Otherwise, present the 3-option menu:
        1. **Inspect an App** (upload `.apk`/`.apks`/`.xapk`/`.apkm`, share a local path, or paste a direct/F-Droid/Play Store URL)
        2. **Build an Offline Android App** (Kotlin + Jetpack Compose + Motion/Haptics/Logo)
        3. **Build a Full-Stack App** (Kotlin/Compose + FastAPI + PostgreSQL 18)
-       4. **Build an Android Game** (Godot 4 Native 2D/3D or Fast Offline Web-Game Wrapper)
 
 ## Golden Rules
 - **Zero host pollution:** Never install `jadx`, `apktool`, Android SDK, Gradle, or Postgres directly on the user's laptop. Always run inspection in `toolkit`, compilation in `builder`, and app backends via each app's `backend/docker-compose.yml`.
@@ -86,12 +85,9 @@ docker compose run --rm builder /app/scripts/build_apk.sh <app_name> playstore
 - Automatically creates a local upload keystore in gitignored `workspace/keys/<app_name>-upload.jks` if one does not exist, enables R8 shrinking/obfuscation, and runs `scripts/check_16kb.py` to verify Google Play 16 KB page-size compliance.
 - **Keystore safety:** Never commit `workspace/keys/` to Git, and remind the user to back up their `.jks` + `-signing.properties` files safely before uploading to Google Play Console.
 
-## Workflow D: Building Android Games (Godot 4 Native & Offline Web-Game Wrapper)
-Only pull `--profile games` Docker images (`godot-builder`, `blender-studio`) when the user actually asks for a Godot 4 game or headless Blender 3D work—never slow down regular app users.
-
-### Option D1: Fast Offline Web-Game Wrapper (OpenGame / Three.js / 9:16 HTML5 Mini-Games)
-Compiles with the existing `builder` image (no Godot image download needed):
-1. Read `skills/webgame-studio/SKILL.md`, `skills/logo-design/SKILL.md`, and `skills/3d-assets-and-sprites/SKILL.md`.
+## Workflow D: Building an Offline Web-Game Wrapper
+Compiles with the existing `builder` image (no extra images needed):
+1. Read `skills/android-ui-craft/SKILL.md` and `skills/logo-design/SKILL.md`.
 2. Scaffold with:
    ```bash
    docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_webgame_app('<game_name>', '<package_name>', 'portrait'))"
@@ -104,63 +100,23 @@ Compiles with the existing `builder` image (no Godot image download needed):
    docker compose run --rm builder /app/scripts/build_apk.sh <game_name> playstore
    ```
 
-### Option D2: Native 2D/3D Godot 4 Game (`--profile games`)
-1. Read `skills/godot-mobile/SKILL.md` and `skills/3d-assets-and-sprites/SKILL.md`.
-2. Ensure the optional game builder image is available:
-   ```bash
-   docker compose --profile games pull godot-builder || docker compose --profile games build godot-builder
-   ```
-3. Scaffold with:
-   ```bash
-   docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_godot_game('<game_name>', '<package_name>', '2d', 'portrait'))"
-   ```
-4. Implement scenes (`scenes/`), typed GDScript (`scripts/`), and optimized assets (`assets/`).
-   - For free CC-BY-4.0 `.glb` models: `docker compose run --rm toolkit python /app/scripts/fetch_3d_asset.py search "<keyword>"`
-   - For fake-3D pixel sprite sheets: `docker compose run --rm toolkit python /app/scripts/sprite_stack.py ...`
-   - For custom low-poly props or `.glb` decimation + `gltfpack`: `docker compose --profile games run --rm blender-studio blender -b --python /app/scripts/blender_asset.py -- ...`
-5. Export APK or signed Play Store AAB:
-   ```bash
-   docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> debug
-   docker compose --profile games run --rm godot-builder /app/scripts/build_godot.sh <game_name> playstore
-   ```
+## Automatic Universal MCP Setup (Any Coding Agent)
+Users should **never** have to paste manual setup instructions or edit MCP JSON/YAML files themselves. Whenever a user says *"set up MCP"*:
+```bash
+python scripts/setup_mcp.py
+```
+- Automatically writes **`.mcp.json`** (standard MCP JSON for **Claude Code, Cursor, Windsurf, OpenCode, Cline**, etc.) and **`dsh.patch.yml`** (for **DeepSeek Harness**) for the `autoapk` server.
+- Remind the user to reload their agent once if MCP tools need a fresh session to load.
 
+## Docker Services Reference (Auto-Discovered by `scripts/doctor.py`)
+Run `python scripts/doctor.py` to inspect which images are installed, and pull only when needed:
 
-## Quality-First Auto-Routing (Zero Manual Profile Selection)
-Never make the user memorize `--profile games`, `--profile music`, or engine names. Always inspect `recommended_routing` from `python scripts/doctor.py` and pick the highest-quality installed tool automatically:
-- **9:16 Arcade / Hyper-Casual / Three.js Web Games:**
-  - If `recommended_routing.web_game` is `opengame_studio_mcp` or `opengame_studio_local`: use **Full OpenGame Studio** (its playtested templates + automated logic/playtest checks) first, then wrap the verified web build offline via `scaffold_webgame_app`.
-  - Otherwise (`opengame_template_remix`): shallow-clone `https://github.com/nexu-io/opengame` (skipping Git LFS), remix a proven 9:16 template from `templates/games/`, and wrap it via `scaffold_webgame_app`.
-- **Native 2D / 3D Mobile Games:** Use **Godot 4 (`--profile games`)** + CC0/CC-BY-4.0 3D models (`fetch_sfx.py` / `fetch_3d_asset.py`) + headless Blender/`gltfpack` optimization. Pull `godot-builder` automatically on demand if not yet present.
-- **Game Music (BGM):** Follow `recommended_routing.music_engine` in `skills/audio-studio/SKILL.md`: use **ACE-Step 1.5 (`--profile music`)** automatically whenever `profiles.music.installed` is `true` (adding `--gpus all` if `gpu.available` is `true`); otherwise default to **FluidSynth (`compose_bgm.py`)** without blocking the user.
-- **Sound Effects (SFX):** Always pull mastered **CC0 SFX packs** via `scripts/fetch_sfx.py`—never ship raw `numpy` beeps.
+| Service | Purpose | Pull Command |
+|---|---|---|
+| `toolkit` | APK inspection, analysis, MCP server, icon audit, 16 KB page-size check | `docker compose pull` |
+| `builder` | Kotlin/Compose APK builds, signed releases, Play Store `.aab` bundles | `docker compose pull` |
 
-
-## Automated OpenGame Studio & Universal MCP Setup (Any Coding Agent)
-Users should **never** have to paste manual setup instructions or edit MCP JSON/YAML files themselves. Whenever a user says *"enable OpenGame Studio"*, *"set up MCP"*, or wants full OpenGame playtesting:
-1. **Install & build OpenGame Studio automatically:**
-   ```bash
-   python scripts/setup_opengame.py
-   ```
-   - Checks Node.js `>= 22.18.0` (if older/missing, returns the exact OS upgrade command).
-   - Clones `https://github.com/nexu-io/opengame.git` into `../opengame`, runs `npm ci` and `npm run build:studio`, and automatically calls `scripts/setup_mcp.py`.
-2. **Generate universal MCP configs anytime:**
-   ```bash
-   python scripts/setup_mcp.py
-   ```
-   - Automatically writes **`.mcp.json`** (standard MCP JSON for **Claude Code, Cursor, Windsurf, OpenCode, Cline**, etc.) and **`dsh.patch.yml`** (for **DeepSeek Harness**), wiring both `autoapk` and `opengame` (when installed).
-3. **Host OpenGame Studio when running playtests:** Start `npm start` inside `../opengame` (or read `start_studio_cmd` returned by `setup_opengame.py`), and remind the user to reload their agent once if MCP tools need a fresh session to load.
-
-## Docker Profiles Reference (Auto-Discovered by `scripts/doctor.py`)
-Users never need to memorize `--profile` flags—run `python scripts/doctor.py` to inspect which profiles are installed, and only pull optional profiles when requested:
-
-| Profile | Services | Purpose | Pull Command |
-|---|---|---|---|
-| **Core** *(default)* | `toolkit`, `builder` | APK inspection, Kotlin/Compose & full-stack apps, Offline Web-Game Wrapper, FluidSynth MIDI composer, CC0 SFX/3D fetchers, sprite-stacking | `docker compose pull` |
-| **`games`** *(optional)* | `godot-builder`, `blender-studio` | Native 2D/3D Godot 4 Android APK/AAB exports + headless Blender optimization & `gltfpack` | `docker compose --profile games pull` |
-| **`music`** *(optional)* | `music-studio` | MIT-licensed **ACE-Step 1.5** studio AI music generator (GPU recommended, CPU supported) | `docker compose --profile music pull` |
-
-## Full Audio Studio & Device QA
-- **Audio (`skills/audio-studio/SKILL.md`):** Always bundle real audio in games—use `scripts/fetch_sfx.py` (CC0 SFX packs), `scripts/compose_bgm.py` (FluidSynth MIDI-to-OGG, zero GPU), or `--profile music` `scripts/generate_music.py` (ACE-Step 1.5 studio music).
+## Device QA
 - **Automated Device Crash Check (`scripts/test_on_device.py`):** If the user has an Android phone connected via USB or Wireless ADB, verify the compiled APK before handing it off:
   ```bash
   python scripts/test_on_device.py workspace/output/<app_name>-debug.apk --package <package_name>

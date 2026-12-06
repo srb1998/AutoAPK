@@ -16,7 +16,7 @@ jobs:
 
       - name: Validate Python scripts syntax
         run: |
-          python3 -m py_compile scripts/doctor.py scripts/setup_mcp.py scripts/setup_opengame.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/sprite_stack.py scripts/fetch_3d_asset.py scripts/blender_asset.py scripts/compose_bgm.py scripts/fetch_sfx.py scripts/generate_music.py scripts/test_on_device.py router/inspect_apk.py mcp/server.py
+          python3 -m py_compile scripts/doctor.py scripts/setup_mcp.py scripts/setup_dsh.py scripts/audit_icon.py scripts/check_16kb.py scripts/test_on_device.py router/inspect_apk.py mcp/server.py
 
       - name: Build core toolkit and builder images
         run: docker compose build
@@ -27,11 +27,6 @@ jobs:
           test -s .mcp.json
           test -s dsh.patch.yml
           python3 scripts/doctor.py
-
-      - name: Test Full Audio Studio (FluidSynth MIDI -> OGG soundtrack render)
-        run: |
-          docker compose run --rm toolkit python /app/scripts/compose_bgm.py --preset synthwave --bars 4 --out /work/output/ci-bgm.ogg
-          test -s workspace/output/ci-bgm.ogg
 
       - name: Test offline app Play Store build (signed APK + AAB + 16 KB check)
         run: |
@@ -51,16 +46,10 @@ jobs:
           docker compose run --rm builder /app/scripts/build_apk.sh ci-fullstack debug
           test -s workspace/output/ci-fullstack-debug.apk
 
-      - name: Test offline Web-Game Wrapper Play Store build + Godot scaffold + Sprite Stacker
+      - name: Test offline Web-Game Wrapper Play Store build
         run: |
           docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_webgame_app('ci-webgame', 'com.autoapk.ciwebgame', 'portrait'))"
           python3 scripts/audit_icon.py workspace/apps/ci-webgame
           docker compose run --rm builder /app/scripts/build_apk.sh ci-webgame playstore
           test -s workspace/output/ci-webgame-release.apk
           test -s workspace/output/ci-webgame-release.aab
-          docker compose run --rm toolkit python -c "import sys; sys.path.insert(0, '/app/mcp'); import server; print(server.scaffold_godot_game('ci-godot', 'com.autoapk.cigodot', '2d', 'portrait'))"
-          test -s workspace/apps/ci-godot/project.godot
-          test -s workspace/apps/ci-godot/export_presets.cfg
-          docker compose run --rm toolkit python /app/scripts/sprite_stack.py --demo --out-dir /work/apps/ci-godot/assets/sprites --name demo_car --directions 8
-          test -s workspace/apps/ci-godot/assets/sprites/demo_car.png
-          test -s workspace/apps/ci-godot/assets/sprites/demo_car.json
